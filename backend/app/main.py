@@ -1,0 +1,42 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+from app.core.config import get_settings
+from app.core.db import get_engine
+from app.core.redis import get_redis
+from app.identity.routes import router as auth_router
+from app.registry import check_configuration
+from app.system.routes import router as system_router
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    check_configuration()
+    yield
+    await get_engine().dispose()
+    await get_redis().aclose()
+
+
+_local = get_settings().app_env == "local"
+app = FastAPI(
+    title="Teamlink Social AI",
+    lifespan=lifespan,
+    docs_url="/docs" if _local else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if _local else None,
+)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(_: Request, error: RequestValidationError) -> JSONResponse:
+    """Names the bad fields without repeating their values, which can be passwords."""
+    detail = [{"loc": e["loc"], "msg": e["msg"], "type": e["type"]} for e in error.errors()]
+    return JSONResponse({"detail": detail}, status_code=422)
+
+
+app.include_router(system_router)
+app.include_router(auth_router)

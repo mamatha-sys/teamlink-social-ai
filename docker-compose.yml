@@ -1,0 +1,98 @@
+# Local development. Ports are open only to this computer (127.0.0.1).
+name: teamlink-social
+
+x-backend-env: &backend-env
+  APP_ENV: ${APP_ENV:-local}
+  WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3100}
+  DB_APP_PASSWORD: ${DB_APP_PASSWORD:?Run start.bat first}
+  JWT_SECRET: ${JWT_SECRET:?Run start.bat first}
+  LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+  REVIEW_LLM_PROVIDER: ${REVIEW_LLM_PROVIDER:-mock}
+  IMAGE_PROVIDER: ${IMAGE_PROVIDER:-mock}
+  TTS_PROVIDER: ${TTS_PROVIDER:-mock}
+  STOCK_PROVIDER: ${STOCK_PROVIDER:-mock}
+  YOUTUBE_ADAPTER: ${YOUTUBE_ADAPTER:-mock}
+  INSTAGRAM_ADAPTER: ${INSTAGRAM_ADAPTER:-mock}
+  FACEBOOK_ADAPTER: ${FACEBOOK_ADAPTER:-mock}
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_DB: teamlink
+      POSTGRES_USER: teamlink_admin
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?Run start.bat first}
+    volumes: ["postgres:/var/lib/postgresql"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "teamlink_admin", "-d", "teamlink"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  redis:
+    image: redis:8-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  temporal:
+    image: temporalio/temporal:1.11.0
+    user: root
+    command: ["server", "start-dev", "--ip", "0.0.0.0", "--db-filename", "/data/temporal.db"]
+    volumes: ["temporal:/data"]
+    ports: ["127.0.0.1:8233:8233"]
+    restart: unless-stopped
+
+  setup:
+    build: ./backend
+    image: teamlink-social-backend
+    command: ["python", "-m", "app.setup_db"]
+    environment:
+      <<: *backend-env
+      DB_ADMIN_PASSWORD: ${DB_ADMIN_PASSWORD}
+      OWNER_ORG_NAME: ${OWNER_ORG_NAME:-Teamlink}
+      OWNER_NAME: ${OWNER_NAME:-Owner}
+      OWNER_EMAIL: ${OWNER_EMAIL:-}
+      OWNER_PASSWORD: ${OWNER_PASSWORD:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  api:
+    image: teamlink-social-backend
+    pull_policy: never
+    environment: *backend-env
+    depends_on:
+      setup: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/health/ready', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  worker:
+    image: teamlink-social-backend
+    pull_policy: never
+    command: ["python", "-m", "app.worker"]
+    environment: *backend-env
+    depends_on:
+      setup: { condition: service_completed_successfully }
+      temporal: { condition: service_started }
+    restart: unless-stopped
+
+  web:
+    build: ./frontend
+    image: teamlink-social-frontend
+    ports: ["127.0.0.1:3100:3000"]
+    depends_on:
+      api: { condition: service_healthy }
+    restart: unless-stopped
+
+volumes:
+  postgres:
+  temporal:

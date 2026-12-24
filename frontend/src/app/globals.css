@@ -1,0 +1,77 @@
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --text: #16202e;
+  --muted: #566274;
+  --line: #dbe0e7;
+  --accent: #1a5fd0;
+  --good: #17693a;
+  --bad: #b3261e;
+  --mock-bg: #ffe9a8;
+  --mock-text: #4d3800;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.5 system-ui, "Segoe UI", "Nirmala UI", "Noto Sans Telugu", sans-serif;
+}
+h1 { font-size: 1.6rem; margin: 0 0 0.5rem; }
+h2 { font-size: 1.1rem; margin: 0 0 0.75rem; }
+p { margin: 0 0 1rem; }
+a { color: var(--accent); }
+button {
+  font: inherit;
+  font-weight: 600;
+  min-height: 44px;
+  padding: 0.5rem 1.1rem;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+button.quiet { background: transparent; color: var(--accent); }
+button:disabled { opacity: 0.6; cursor: default; }
+:focus-visible { outline: 3px solid #8fb6f5; outline-offset: 2px; }
+label { display: block; font-weight: 600; margin-bottom: 1rem; }
+input {
+  display: block;
+  width: 100%;
+  margin-top: 0.3rem;
+  padding: 0.6rem 0.75rem;
+  font: inherit;
+  border: 1px solid #8792a2;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+}
+.mock-banner { background: var(--mock-bg); color: var(--mock-text); padding: 0.6rem 1.25rem; }
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  align-items: center;
+  padding: 0.75rem 1.25rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.topbar strong { margin-right: auto; }
+.topbar .who { color: var(--muted); }
+main { max-width: 960px; margin: 0 auto; padding: 2rem 1.25rem; }
+.narrow { max-width: 420px; }
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 1.25rem;
+}
+.columns { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); margin-bottom: 1.25rem; }
+.rows { list-style: none; margin: 0; padding: 0; }
+.rows li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.55rem 0; border-top: 1px solid var(--line); }
+.rows li:first-child { border-top: 0; }
+.good { color: var(--good); font-weight: 600; }
+.bad { color: var(--bad); font-weight: 600; }
+.tag-mock { background: var(--mock-bg); color: var(--mock-text); font-weight: 700; padding: 0 0.5rem; border-radius: 5px; }
+.message { margin-bottom: 1rem; }
