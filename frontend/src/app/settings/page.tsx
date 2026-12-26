@@ -2,7 +2,8 @@
 
 import { type FormEvent, useState } from "react";
 
-import { Shell } from "@/components/shell";
+import { useMe } from "@/components/shell";
+import { PageHead } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import { errorText, m } from "@/lib/messages";
 
@@ -34,8 +35,8 @@ function PasswordForm() {
   }
 
   return (
-    <form method="post" className="panel narrow" onSubmit={submit}>
-      <h1>{m.password.title}</h1>
+    <form method="post" className="panel" onSubmit={submit} style={{ marginTop: 0 }}>
+      <h2>{m.password.title}</h2>
       <label>
         {m.password.current}
         <input name="current" type="password" autoComplete="current-password" required />
@@ -59,9 +60,31 @@ function PasswordForm() {
 }
 
 export default function SettingsPage() {
+  const me = useMe();
+  const t = m.account;
+  const details = [
+    [t.name, me?.full_name],
+    [m.login.email, me?.email],
+    [t.organisation, me?.organization],
+    [t.role, me?.role],
+  ];
   return (
-    <Shell>
-      <PasswordForm />
-    </Shell>
+    <>
+      <PageHead title={t.title} />
+      <div className="columns">
+        <section className="panel">
+          <h2>{t.details}</h2>
+          <ul className="rows">
+            {details.map(([label, value]) => (
+              <li key={label}>
+                <span className="who">{label}</span>
+                <span>{value}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+        <PasswordForm />
+      </div>
+    </>
   );
 }

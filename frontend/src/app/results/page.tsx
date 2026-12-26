@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { BarTable } from "@/components/bars";
-import { ErrorText, Shell } from "@/components/shell";
+import { ErrorText } from "@/components/shell";
+import { Empty, PageHead } from "@/components/ui";
 import type { Results } from "@/lib/api";
 import { count, percent } from "@/lib/format";
 import { m } from "@/lib/messages";
@@ -17,7 +18,6 @@ function ResultsView() {
   const { data, error } = useLoaded<Results>(`/results?days=${days}`);
   return (
     <>
-      <p>{t.intro}</p>
       <div className="choices" role="group" aria-label={t.period}>
         {[7, 30, 90].map((n) => (
           <button
@@ -32,7 +32,9 @@ function ResultsView() {
       </div>
       <ErrorText text={error} />
       {!data && !error && <p>{m.common.loading}</p>}
-      {data?.posts.length === 0 && <p>{t.empty}</p>}
+      {data?.posts.length === 0 && (
+        <Empty icon="results" title={t.empty} text={t.emptyText} />
+      )}
       {data && data.posts.length > 0 && <Tables data={data} />}
     </>
   );
@@ -119,9 +121,9 @@ function Tables({ data }: { data: Results }) {
 
 export default function ResultsPage() {
   return (
-    <Shell>
-      <h1>{t.title}</h1>
+    <>
+      <PageHead title={t.title} text={t.intro} />
       <ResultsView />
-    </Shell>
+    </>
   );
 }

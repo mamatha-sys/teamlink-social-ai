@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
   type ReactNode,
@@ -11,10 +11,20 @@ import {
   useState,
 } from "react";
 
+import { Icon, type IconName } from "@/components/icons";
 import { api, ApiError, type Integration, type Me } from "@/lib/api";
 import { errorText, m } from "@/lib/messages";
 
 const MeContext = createContext<Me | null>(null);
+const IntegrationsContext = createContext<Integration[]>([]);
+
+export function useMe(): Me | null {
+  return useContext(MeContext);
+}
+
+export function useIntegrations(): Integration[] {
+  return useContext(IntegrationsContext);
+}
 
 /** Hides what the role cannot do. The server checks every request again. */
 export function useCan(permission: string): boolean {
@@ -41,14 +51,77 @@ export function ErrorText({ text }: { text: string }) {
   ) : null;
 }
 
-/** Frame for every signed-in page. It always shows which connections are mocks. */
-export function Shell({ children }: { children: ReactNode }) {
+type Module = { href: string; label: string; icon: IconName };
+
+const GROUPS: { title: string; modules: Module[] }[] = [
+  { title: "", modules: [{ href: "/", label: m.nav.dashboard, icon: "home" }] },
+  {
+    title: m.nav.create,
+    modules: [
+      { href: "/campaigns", label: m.nav.campaigns, icon: "campaign" },
+      { href: "/posts", label: m.nav.content, icon: "content" },
+      { href: "/calendar", label: m.nav.calendar, icon: "calendar" },
+    ],
+  },
+  {
+    title: m.nav.publish,
+    modules: [
+      { href: "/approvals", label: m.nav.approvals, icon: "approve" },
+      { href: "/schedule", label: m.nav.schedule, icon: "schedule" },
+      { href: "/accounts", label: m.nav.accounts, icon: "accounts" },
+    ],
+  },
+  {
+    title: m.nav.measure,
+    modules: [
+      { href: "/results", label: m.nav.results, icon: "results" },
+      { href: "/costs", label: m.nav.costs, icon: "costs" },
+    ],
+  },
+  {
+    title: m.nav.setUp,
+    modules: [
+      { href: "/brands", label: m.nav.brands, icon: "brands" },
+      { href: "/system", label: m.nav.system, icon: "system" },
+      { href: "/settings", label: m.nav.settings, icon: "person" },
+    ],
+  },
+];
+
+function Menu({ waiting, path }: { waiting: number; path: string }) {
+  return (
+    <nav aria-label={m.nav.menu}>
+      {GROUPS.map((group) => (
+        <div key={group.title} className="nav-group">
+          {group.title && <p>{group.title}</p>}
+          {group.modules.map(({ href, label, icon }) => {
+            const here = href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`);
+            return (
+              <Link key={href} href={href} aria-current={here ? "page" : undefined}>
+                <Icon name={icon} />
+                {label}
+                {href === "/approvals" && waiting > 0 && <span className="count">{waiting}</span>}
+              </Link>
+            );
+          })}
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+/** Frame for every signed-in page. It always says when connections are mocks. */
+function Shell({ children }: { children: ReactNode }) {
   const router = useRouter();
+  const path = usePathname();
   const failure = useFailure();
   const [me, setMe] = useState<Me | null>(null);
   const [integrations, setIntegrations] = useState<Integration[]>([]);
   const [waiting, setWaiting] = useState(0);
+  const [openedAt, setOpenedAt] = useState<string | null>(null);
   const [error, setError] = useState("");
+  // Going to another page closes the menu on a phone.
+  const open = openedAt === path;
 
   useEffect(() => {
     async function load() {
@@ -56,13 +129,24 @@ export function Shell({ children }: { children: ReactNode }) {
         const loaded = await api<Me>("GET", "/auth/me");
         setIntegrations(await api<Integration[]>("GET", "/system/integrations"));
         setMe(loaded);
-        setWaiting(await api<number>("GET", "/posts/waiting-count"));
       } catch (e) {
         setError(failure(e));
       }
     }
     void load();
   }, [failure]);
+
+  const signedIn = me !== null;
+  useEffect(() => {
+    if (!signedIn) return;
+    const ask = () =>
+      api<number>("GET", "/posts/waiting-count").then(setWaiting, () => {
+        // The number is only a hint. The page itself reports what fails.
+      });
+    void ask();
+    const timer = setInterval(() => void ask(), 20_000);
+    return () => clearInterval(timer);
+  }, [signedIn, path]);
 
   async function logout() {
     try {
@@ -73,42 +157,82 @@ export function Shell({ children }: { children: ReactNode }) {
     }
   }
 
+  if (!me) {
+    return <main className="lone">{error ? <ErrorText text={error} /> : <p>{m.common.loading}</p>}</main>;
+  }
   const mocks = integrations.filter((i) => i.is_mock);
   return (
     <MeContext value={me}>
-      {mocks.length > 0 && (
-        <div className="mock-banner" role="status">
-          <strong>{m.mockBanner}</strong>{" "}
-          {mocks.map((i) => m.integrations[i.key] ?? i.key).join(", ")}
+      <IntegrationsContext value={integrations}>
+        <a className="skip" href="#content">
+          {m.nav.skip}
+        </a>
+        <div className="app">
+          <header className="phone-bar">
+            <button
+              className="plain-button"
+              aria-expanded={open}
+              aria-controls="menu"
+              onClick={() => setOpenedAt(open ? null : path)}
+            >
+              <Icon name={open ? "close" : "menu"} />
+              {m.nav.menu}
+            </button>
+            <strong>{me.organization}</strong>
+          </header>
+          <aside
+            id="menu"
+            className={open ? "side open" : "side"}
+            onClick={(e) => {
+              if (e.target instanceof Element && e.target.closest("a")) setOpenedAt(null);
+            }}
+          >
+            <div className="side-name">
+              <span className="mark">{me.organization.slice(0, 1)}</span>
+              <span>
+                <strong>{me.organization}</strong>
+                <small>{m.nav.product}</small>
+              </span>
+            </div>
+            {me.permissions.includes("campaign.create") && (
+              <Link className="button side-new" href="/campaigns/new">
+                <Icon name="plus" />
+                {m.campaigns.add}
+              </Link>
+            )}
+            <Menu waiting={waiting} path={path} />
+            <div className="side-person">
+              <span>
+                {me.full_name}
+                <small>
+                  {me.email} · {me.role}
+                </small>
+              </span>
+              <button className="plain-button" onClick={() => void logout()}>
+                <Icon name="logout" size={18} />
+                {m.nav.logout}
+              </button>
+            </div>
+          </aside>
+          <main id="content">
+            {mocks.length > 0 && (
+              <div className="mock-banner" role="status">
+                <strong>{m.home.mockMode}</strong> {m.home.mockText}{" "}
+                <Link href="/system">
+                  {m.home.mockSee} ({mocks.length})
+                </Link>
+              </div>
+            )}
+            <ErrorText text={error} />
+            {children}
+          </main>
         </div>
-      )}
-      {me && (
-        <header className="topbar">
-          <strong>{me.organization}</strong>
-          <Link href="/">{m.nav.campaigns}</Link>
-          <Link href="/approvals">
-            {m.nav.approvals}
-            {waiting > 0 && <span className="count">{waiting}</span>}
-          </Link>
-          <Link href="/schedule">{m.nav.schedule}</Link>
-          <Link href="/results">{m.nav.results}</Link>
-          <Link href="/costs">{m.nav.costs}</Link>
-          <Link href="/brands">{m.nav.brands}</Link>
-          <Link href="/accounts">{m.nav.accounts}</Link>
-          <Link href="/system">{m.nav.system}</Link>
-          <Link href="/settings">{m.nav.settings}</Link>
-          <span className="who">
-            {me.email} ({me.role})
-          </span>
-          <button className="quiet" onClick={logout}>
-            {m.nav.logout}
-          </button>
-        </header>
-      )}
-      <main>
-        <ErrorText text={error} />
-        {me ? children : !error && <p>{m.common.loading}</p>}
-      </main>
+      </IntegrationsContext>
     </MeContext>
   );
+}
+
+/** One frame for the whole app, so the menu stays in place from page to page. */
+export function Frame({ children }: { children: ReactNode }) {
+  return usePathname() === "/login" ? children : <Shell>{children}</Shell>;
 }

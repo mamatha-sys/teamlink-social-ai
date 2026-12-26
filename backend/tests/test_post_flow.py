@@ -123,6 +123,12 @@ async def test_plan_to_approved_words(
     assert (await client.get(f"{POSTS}/waiting-count")).json() == 3
     todo = (await client.get(POSTS, params={"todo": True})).json()
     assert len(todo) == 3
+    # The content library and the calendar read the same list without a filter.
+    library = (await client.get(POSTS)).json()
+    assert {p["id"] for p in library} == {p["id"] for p in made.values()}
+    assert all(p["thumb_id"] is None and p["goes_out_at"] is None for p in library)
+    row = (await client.get("/api/v1/campaigns")).json()[0]
+    assert (row["posts"], row["waiting"], row["published"]) == (3, 3, 0)
 
     video = made["short_video"]
     assert video["status"] == "awaiting_approval" and video["is_mock"]

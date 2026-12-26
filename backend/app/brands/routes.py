@@ -24,6 +24,8 @@ class BrandSummary(BaseModel):
     name: str
     industry: str | None
     city: str | None
+    logo_id: UUID | None
+    colours: list[str]
 
 
 class BrandDetail(BaseModel):
@@ -38,8 +40,10 @@ async def list_brands(user: User) -> list[BrandSummary]:
     async with transaction(org_id=user.org_id) as conn:
         rows = await conn.execute(
             text(
-                "SELECT id, name, industry, city FROM brands"
-                " WHERE deleted_at IS NULL ORDER BY lower(name)"
+                "SELECT b.id, b.name, b.industry, b.city, b.logo_asset_id AS logo_id,"
+                " coalesce(g.guidelines->'colours', '[]') AS colours FROM brands b"
+                " JOIN brand_guidelines g ON g.brand_id = b.id AND g.is_current"
+                " WHERE b.deleted_at IS NULL ORDER BY lower(b.name)"
             )
         )
         return [BrandSummary(**row) for row in rows.mappings()]

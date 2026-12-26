@@ -178,44 +178,46 @@ export function PlanView({
     <>
       {plan.is_mock && <p className="notice">{t.planMock}</p>}
       {waiting && canApprove && <Decision campaign={campaign} onChanged={onChanged} />}
-      <section className="panel spaced">
-        <h2>{t.strategy}</h2>
-        <p>{strategy.summary}</p>
-        <h3>{t.persona}</h3>
-        <p>{strategy.persona}</p>
-        <h3>{t.pillars}</h3>
-        <ul>
-          {strategy.pillars.map((p) => (
-            <li key={p.name}>
-              <strong>{p.name}:</strong> {p.purpose}
-            </li>
-          ))}
-        </ul>
-        <h3>{t.keyMessages}</h3>
-        <ul>
-          {strategy.key_messages.map((text) => (
-            <li key={text}>{text}</li>
-          ))}
-        </ul>
-      </section>
-      <section className="panel spaced">
-        <h2>{t.calendar}</h2>
-        <p>
-          {plan.ideas.filter((i) => !i.skipped).length} {t.posts}. {t.planEstimate}{" "}
-          {rupees(plan.estimate_inr)}.
-        </p>
-        <ul className="ideas">
-          {plan.ideas.map((idea) => (
-            <IdeaCard
-              key={idea.id}
-              idea={idea}
-              campaign={campaign}
-              editable={waiting && canEdit}
-              onChanged={onChanged}
-            />
-          ))}
-        </ul>
-      </section>
+      <div className="wide-left">
+        <section className="panel">
+          <h2>{t.calendar}</h2>
+          <p>
+            {plan.ideas.filter((i) => !i.skipped).length} {t.posts}. {t.planEstimate}{" "}
+            {rupees(plan.estimate_inr)}.
+          </p>
+          <ul className="ideas">
+            {plan.ideas.map((idea) => (
+              <IdeaCard
+                key={idea.id}
+                idea={idea}
+                campaign={campaign}
+                editable={waiting && canEdit}
+                onChanged={onChanged}
+              />
+            ))}
+          </ul>
+        </section>
+        <section className="panel">
+          <h2>{t.strategy}</h2>
+          <p>{strategy.summary}</p>
+          <h3>{t.persona}</h3>
+          <p>{strategy.persona}</p>
+          <h3>{t.pillars}</h3>
+          <ul>
+            {strategy.pillars.map((p) => (
+              <li key={p.name}>
+                <strong>{p.name}:</strong> {p.purpose}
+              </li>
+            ))}
+          </ul>
+          <h3>{t.keyMessages}</h3>
+          <ul>
+            {strategy.key_messages.map((text) => (
+              <li key={text}>{text}</li>
+            ))}
+          </ul>
+        </section>
+      </div>
     </>
   );
 }

@@ -41,6 +41,8 @@ class PostSummary(BaseModel):
     score: int | None
     open_flags: int
     waiting_for: str | None  # what the person is asked to approve: 'words' or 'post'
+    thumb_id: UUID | None  # the first picture, or the cover of the video
+    goes_out_at: datetime | None  # the first time on a platform, once a person has chosen it
 
 
 class MediaFile(BaseModel):
@@ -146,7 +148,13 @@ SELECT i.id, i.campaign_id, c.name AS campaign, b.name AS brand, i.title, i.form
      WHERE r.content_item_id = i.id AND r.decision = 'pending') AS waiting_for,
   (SELECT coalesce(md5(string_agg(v.content_hash, ',' ORDER BY v.platform)), '')
      FROM content_variants v WHERE v.content_item_id = i.id) AS seen,
-  i.media_report
+  i.media_report,
+  (SELECT coalesce(v.cover_asset_id, v.media_asset_ids[1]) FROM content_variants v
+     WHERE v.content_item_id = i.id AND v.deleted_at IS NULL ORDER BY v.platform LIMIT 1)
+    AS thumb_id,
+  (SELECT min(coalesce(j.published_at, j.scheduled_at)) FROM publishing_jobs j
+     JOIN content_variants v ON v.id = j.content_variant_id
+     WHERE v.content_item_id = i.id AND j.status <> 'cancelled') AS goes_out_at
 FROM content_items i
 JOIN campaigns c ON c.id = i.campaign_id
 JOIN brands b ON b.id = i.brand_id
@@ -168,13 +176,12 @@ async def list_posts(
     sql = SUMMARY
     if campaign_id:
         sql += " AND i.campaign_id = :c ORDER BY k.planned_date, i.id LIMIT 200"
+    elif not todo:
+        sql += " AND c.status <> 'cancelled' ORDER BY k.planned_date DESC, i.id LIMIT 500"
     else:
         # Waiting first, then the ones that need the most care, then the earliest.
-        if todo:
-            sql += (
-                " AND (i.status IN ('awaiting_approval', 'approved') OR i.error_code IS NOT NULL)"
-            )
         sql += (
+            " AND (i.status IN ('awaiting_approval', 'approved') OR i.error_code IS NOT NULL)"
             " AND c.status = 'active' ORDER BY i.status <> 'awaiting_approval',"
             " i.risk_tier <> 'sensitive', k.planned_date, i.id LIMIT 200"
         )

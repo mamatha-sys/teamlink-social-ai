@@ -15,7 +15,7 @@ Docker, BIOS మార్పులు అవసరం లేదు. మొదట
 2. మీ email అడుగుతుంది. Type చేసి Enter నొక్కండి.
 3. మొదటిసారి కావాల్సిన programs download అవుతాయి (సుమారు 600 MB). **Ready** వచ్చే వరకు window close చేయకండి.
 4. చివర **Ready** అని, మీ email, password కనిపిస్తాయి. Browser తనంతట తానే open అవుతుంది.
-5. Sign in చేసి, పైన **Change password** click చేసి కొత్త password పెట్టండి (కనీసం 12 అక్షరాలు).
+5. Sign in చేసి, ఎడమ menu లో **My account** open చేసి, **Change password** లో కొత్త password పెట్టండి (కనీసం 12 అక్షరాలు).
 
 Password చూడటం మిస్ అయితే: folder లో `.env` file ని Notepad తో open చేయండి. `OWNER_PASSWORD=` పక్కన ఉంటుంది. మీరు password మార్చాక అది పనిచేయదు.
 
@@ -39,7 +39,7 @@ Key లేకుండా strategy, calendar, posts నమూనా text తో 
 2. **API keys** → **Create key**. Key ని copy చేయండి. దాన్ని chat లో ఎక్కడా paste చేయకండి.
 3. `C:\teamlink-social-ai\.env` ని Notepad తో open చేయండి.
 4. `ANTHROPIC_API_KEY=` పక్కన key paste చేయండి. `LLM_PROVIDER=mock` ని `LLM_PROVIDER=anthropic` గా మార్చి save చేయండి.
-5. `start.bat` run చేయండి. పైన పసుపు banner లో "Writing AI" ఇక కనిపించకూడదు.
+5. `start.bat` run చేయండి. **Connections** page లో "Writing AI" పక్కన **Live** రావాలి.
 
 ## 6. Checking AI (Gemini) ని ON చేయడం (ఎప్పుడైనా)
 
@@ -49,7 +49,7 @@ Claude రాసినదాన్ని వేరే company AI (Gemini) check 
    Free key వాడితే Google ఆ text ని తన products మెరుగుపరచడానికి వాడుకోవచ్చు.
 2. `.env` లో `GEMINI_API_KEY=` పక్కన key paste చేసి, `REVIEW_LLM_PROVIDER=mock` ని
    `REVIEW_LLM_PROVIDER=gemini` గా మార్చి save చేయండి.
-3. `start.bat` run చేయండి. Banner లో "Reviewing AI" ఇక కనిపించకూడదు.
+3. `start.bat` run చేయండి. **Connections** లో "Reviewing AI" పక్కన **Live** రావాలి.
 
 ## 7. ఒక post ని మొదటి నుంచి చివరి వరకు (test accounts తో)
 
@@ -58,9 +58,9 @@ Keys లేకుండానే మొత్తం పని చూడవచ్
 1. **Accounts** → ప్రతి platform కి **Connect a test account**.
 2. **Approvals** → ఒక post open చేసి, ఎరుపు points చూసి, **Approve the words**.
 3. Picture లేదా video తయారవుతుంది. Video కి 10 నిమిషాలు లేదా ఎక్కువ పట్టవచ్చు.
-4. Post మళ్ళీ **Approvals** లో వస్తుంది. చూసి **Approve the finished post**.
+4. Post మళ్ళీ **Approvals** లో వస్తుంది. చూసి **Approve the finished post**. ఎన్ని posts మీ కోసం ఉన్నాయో menu లో పసుపు number చూపిస్తుంది.
 5. అదే page లో time ఇచ్చి **Schedule**. Time ఖాళీగా వదిలితే వెంటనే వెళ్తుంది.
-6. **Schedule**, **Results**, **Costs** pages చూడండి. అన్నీ ఆపాలంటే Schedule లో **Stop all publishing**.
+6. **Schedule**, **Results**, **Costs** pages చూడండి. అన్ని posts ఒకేచోట **Content** లో, తేదీల ప్రకారం **Calendar** లో ఉంటాయి. అన్నీ ఆపాలంటే Schedule లో **Stop all publishing**.
 
 ## 8. నిజమైన pictures, voice, clips
 

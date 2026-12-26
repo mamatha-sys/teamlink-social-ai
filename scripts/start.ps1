@@ -271,6 +271,6 @@ Write-Host 'Ready: http://localhost:3100' -ForegroundColor Green
 if ($password) {
     Write-Host "Email:    $OwnerEmail"
     Write-Host "Password: $password"
-    Write-Host 'Sign in, then change this password with "Change password" at the top.'
+    Write-Host 'Sign in, then change this password under "My account" in the menu.'
 }
 if (-not $env:TL_NO_BROWSER) { Start-Process 'http://localhost:3100' }

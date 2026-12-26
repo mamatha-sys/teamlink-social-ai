@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { str, TextArea } from "@/components/fields";
 import { ErrorText, useFailure } from "@/components/shell";
-import { api, type Flag, type Post } from "@/lib/api";
+import { api, type Flag, type Post, type PostSummary } from "@/lib/api";
 import { m } from "@/lib/messages";
 
 const t = m.posts;
@@ -34,7 +34,7 @@ export function Flags({
 
   return (
     <section className="panel spaced">
-      <h2>{t.flags}</h2>
+      <h2>{post.open_flags > 0 ? t.flags : t.flagsDone}</h2>
       <ErrorText text={error} />
       {post.flags.map((flag) => (
         <div key={flag.id} className={flag.confirmed_by ? "flag ok" : "flag"}>
@@ -122,7 +122,11 @@ export function DecisionPanel({ post, onChanged }: { post: Post; onChanged: () =
     try {
       await api("POST", `/posts/${post.id}/${action}`, { seen: post.seen, ...body });
       // The next post is waiting in the list. A finished post still needs a time, on this page.
-      if (action === "reject" || (action === "approve" && !finished)) return router.push("/approvals");
+      if (action === "reject" || (action === "approve" && !finished)) {
+        const todo = await api<PostSummary[]>("GET", "/posts?todo=true");
+        const next = todo.find((p) => p.status === "awaiting_approval" && p.id !== post.id);
+        return router.push(next ? `/posts/${next.id}?after=${action}` : "/approvals");
+      }
       setAsking(null);
       await onChanged();
     } catch (e) {
@@ -168,7 +172,7 @@ export function DecisionPanel({ post, onChanged }: { post: Post; onChanged: () =
         <>
           {post.needs_second_person && <p className="bad">{t.secondPerson}</p>}
           {post.open_flags > 0 && <p className="bad">{t.confirmFirst}</p>}
-          <div className="actions">
+          <div className="stack">
             <button disabled={busy || blocked} onClick={() => void send("approve")}>
               {finished ? t.approvePost : t.approve}
             </button>

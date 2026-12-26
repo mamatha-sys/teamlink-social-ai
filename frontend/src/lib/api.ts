@@ -97,7 +97,14 @@ export type BrandKit = {
   dont: string[];
   banned_phrases: string[];
 };
-export type BrandSummary = { id: string; name: string; industry: string | null; city: string | null };
+export type BrandSummary = {
+  id: string;
+  name: string;
+  industry: string | null;
+  city: string | null;
+  logo_id: string | null;
+  colours: string[];
+};
 export type Brand = { id: string; version: number; kit: BrandKit; logo_id: string | null };
 
 export type CampaignSummary = {
@@ -109,6 +116,8 @@ export type CampaignSummary = {
   start_date: string;
   end_date: string;
 };
+
+export type CampaignRow = CampaignSummary & { posts: number; waiting: number; published: number };
 
 export type Idea = {
   id: string;
@@ -189,6 +198,8 @@ export type PostSummary = {
   open_flags: number;
   /** What the person is asked to approve now. */
   waiting_for: "words" | "post" | null;
+  thumb_id: string | null;
+  goes_out_at: string | null;
 };
 
 export type Scene = { seconds: number; voiceover: string; on_screen_text: string; visual: string };

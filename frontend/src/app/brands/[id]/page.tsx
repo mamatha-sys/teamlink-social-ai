@@ -4,7 +4,9 @@ import { useParams, useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 
 import { Checks, LANGUAGES, lines, str, TextArea, TextField } from "@/components/fields";
-import { ErrorText, Shell, useCan, useFailure } from "@/components/shell";
+import { Icon } from "@/components/icons";
+import { ErrorText, useCan, useFailure } from "@/components/shell";
+import { PageHead } from "@/components/ui";
 import { api, type Brand, type BrandKit } from "@/lib/api";
 import { m } from "@/lib/messages";
 import { useLoaded } from "@/lib/use-loaded";
@@ -27,6 +29,50 @@ const EMPTY: BrandKit = {
   dont: [],
   banned_phrases: [],
 };
+
+function Colours({ start }: { start: string[] }) {
+  const [colours, setColours] = useState(start.map((value, key) => ({ key, value })));
+  const [next, setNext] = useState(start.length);
+  const t = m.brands;
+  return (
+    <fieldset>
+      <legend>{t.colours}</legend>
+      <small>{t.coloursHint}</small>
+      <div className="colours">
+        {colours.map(({ key, value }, i) => (
+          <span key={key}>
+            <input
+              type="color"
+              name="colours"
+              defaultValue={value}
+              aria-label={`${t.colours} ${i + 1}`}
+            />
+            <button
+              type="button"
+              className="plain-button"
+              aria-label={t.removeColour}
+              onClick={() => setColours(colours.filter((c) => c.key !== key))}
+            >
+              <Icon name="close" size={16} />
+            </button>
+          </span>
+        ))}
+        {colours.length < 5 && (
+          <button
+            type="button"
+            className="quiet small"
+            onClick={() => {
+              setColours([...colours, { key: next, value: "#1a5fd0" }]);
+              setNext(next + 1);
+            }}
+          >
+            {t.addColour}
+          </button>
+        )}
+      </div>
+    </fieldset>
+  );
+}
 
 function KitForm({ brand }: { brand: Brand | null }) {
   const router = useRouter();
@@ -55,7 +101,7 @@ function KitForm({ brand }: { brand: Brand | null }) {
       website: str(form, "website"),
       phone: str(form, "phone"),
       voice: str(form, "voice"),
-      colours: lines(form, "colours"),
+      colours: form.getAll("colours").map(String),
       do: lines(form, "do"),
       dont: lines(form, "dont"),
       banned_phrases: lines(form, "banned_phrases"),
@@ -80,12 +126,11 @@ function KitForm({ brand }: { brand: Brand | null }) {
 
   return (
     <form method="post" onSubmit={submit}>
-      <h1>{brand ? kit.name : t.newTitle}</h1>
-      {version && (
-        <p className="who">
-          {t.version} {version}
-        </p>
-      )}
+      <PageHead
+        title={brand ? kit.name : t.newTitle}
+        text={version && `${t.version} ${version}`}
+        back={{ href: "/brands", label: t.back }}
+      />
       <fieldset disabled={!canEdit} className="plain">
         <div className="columns">
           <section className="panel">
@@ -164,12 +209,10 @@ function KitForm({ brand }: { brand: Brand | null }) {
               name="banned_phrases"
               defaultValue={kit.banned_phrases.join("\n")}
             />
-            <TextArea
-              label={t.colours}
-              hint={t.coloursHint}
-              name="colours"
-              defaultValue={kit.colours.join("\n")}
-            />
+          </section>
+          <section className="panel">
+            <h2>{t.look}</h2>
+            <Colours start={kit.colours} />
           </section>
         </div>
         <ErrorText text={error} />
@@ -249,5 +292,5 @@ function ExistingBrand({ id }: { id: string }) {
 
 export default function BrandPage() {
   const { id } = useParams<{ id: string }>();
-  return <Shell>{id === "new" ? <KitForm brand={null} /> : <ExistingBrand id={id} />}</Shell>;
+  return <>{id === "new" ? <KitForm brand={null} /> : <ExistingBrand id={id} />}</>;
 }

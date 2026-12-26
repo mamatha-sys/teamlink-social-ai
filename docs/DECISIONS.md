@@ -284,3 +284,18 @@ YouTube's rules ask.
   connected again.
 - Docker images were changed but not built, because this development machine cannot run Docker.
 - Client accounts, team invitations and email notifications are outside the MVP.
+
+## The interface by modules (26 Dec 2026)
+
+Vasu asked for a professional application with modules and everything inside it. This was read as a
+new interface for the features that already exist. No feature of a later phase was added.
+
+- One menu on the left, in the order of the work: Dashboard, Create (Campaigns, Content, Calendar),
+  Publish (Approvals, Schedule, Accounts), Measure (Results, Costs), Set up (Brands, Connections,
+  My account). On a phone it opens from the Menu button.
+- Content and Calendar are new pages over the same data. The calendar shows the planned day of a
+  post, or its real time once one is chosen. It does not move posts; the time is changed on the post.
+- A post is shown as it will look on each platform. That is our drawing, not the platform's own.
+- MOCK is one line on every page, with a link to Connections, and a label wherever a sample is shown.
+- The addresses of the old pages did not change, because an update is extracted over the old folder.
+  A page that is moved would stay behind in the old place.

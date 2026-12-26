@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import { IN_MOTION, JobRow } from "@/components/job";
-import { ErrorText, Shell, useCan, useFailure } from "@/components/shell";
+import { ErrorText, useCan, useFailure } from "@/components/shell";
+import { Empty, PageHead } from "@/components/ui";
 import { api, type Controls, type Job } from "@/lib/api";
 import { moment } from "@/lib/format";
 import { m } from "@/lib/messages";
@@ -80,7 +82,15 @@ function Jobs() {
     jobs.some((j) => IN_MOTION.includes(j.status)),
   );
   if (!data) return error ? <ErrorText text={error} /> : <p>{m.common.loading}</p>;
-  if (data.length === 0) return <p>{t.empty}</p>;
+  if (data.length === 0) {
+    return (
+      <Empty icon="schedule" title={t.empty} text={t.emptyText}>
+        <Link className="button" href="/approvals">
+          {t.choose}
+        </Link>
+      </Empty>
+    );
+  }
   const groups = [
     {
       title: t.problems,
@@ -115,11 +125,10 @@ function Jobs() {
 
 export default function SchedulePage() {
   return (
-    <Shell>
-      <h1>{t.title}</h1>
-      <p>{t.intro}</p>
+    <>
+      <PageHead title={t.title} text={t.intro} />
       <KillSwitch />
       <Jobs />
-    </Shell>
+    </>
   );
 }

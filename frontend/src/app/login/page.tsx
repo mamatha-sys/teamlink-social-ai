@@ -29,25 +29,31 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="narrow">
-      <h1>{m.appName}</h1>
-      <form method="post" className="panel" onSubmit={submit}>
-        <h2>{m.login.title}</h2>
-        <label>
-          {m.login.email}
-          <input name="email" type="email" autoComplete="username" required />
-        </label>
-        <label>
-          {m.login.password}
-          <input name="password" type="password" autoComplete="current-password" required />
-        </label>
-        {error && (
-          <p role="alert" className="bad">
-            {error}
-          </p>
-        )}
-        <button disabled={busy}>{busy ? m.login.submitting : m.login.submit}</button>
-      </form>
-    </main>
+    <div className="door">
+      <div className="door-side">
+        <span className="mark">T</span>
+        <h1>{m.appName}</h1>
+        <p>{m.door}</p>
+      </div>
+      <main>
+        <form method="post" className="panel" onSubmit={submit}>
+          <h2>{m.login.title}</h2>
+          <label>
+            {m.login.email}
+            <input name="email" type="email" autoComplete="username" required />
+          </label>
+          <label>
+            {m.login.password}
+            <input name="password" type="password" autoComplete="current-password" required />
+          </label>
+          {error && (
+            <p role="alert" className="bad">
+              {error}
+            </p>
+          )}
+          <button disabled={busy}>{busy ? m.login.submitting : m.login.submit}</button>
+        </form>
+      </main>
+    </div>
   );
 }

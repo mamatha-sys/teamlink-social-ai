@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
-import { ErrorText, Shell, useCan, useFailure } from "@/components/shell";
+import { ErrorText, useCan, useFailure } from "@/components/shell";
+import { Empty, PageHead, Pill } from "@/components/ui";
 import { api, type Account, type BrandSummary, type Integration } from "@/lib/api";
 import { moment } from "@/lib/format";
 import { errorText, m } from "@/lib/messages";
@@ -90,7 +91,7 @@ function Slot({
   }
 
   return (
-    <div className="part">
+    <section className="panel">
       <h3>
         {m.integrations[platform]}{" "}
         {account?.is_mock && <span className="tag-mock">{t.test}</span>}
@@ -104,8 +105,10 @@ function Slot({
               {t.by} {account.connected_by}, {moment(account.connected_at)}
             </small>
           </p>
-          <p className={account.status === "connected" && !account.paused ? "good" : "bad"}>
-            {account.paused ? t.stopped : t.statuses[account.status]}
+          <p>
+            <Pill tone={account.status === "connected" && !account.paused ? "good" : "bad"}>
+              {account.paused ? t.stopped : t.statuses[account.status]}
+            </Pill>
           </p>
         </>
       ) : (
@@ -154,7 +157,7 @@ function Slot({
           )}
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -172,7 +175,6 @@ function Accounts() {
   }
   return (
     <>
-      <p>{t.intro}</p>
       {problem && <ErrorText text={errorText(problem)} />}
       {query.get("connected") && <p className="notice good">{t.connected}</p>}
       {choice && (
@@ -185,25 +187,29 @@ function Accounts() {
         />
       )}
       {brands.data.length === 0 && (
-        <p>
-          <Link href="/brands/new">{t.needBrand}</Link>
-        </p>
+        <Empty icon="brands" title={t.needBrand}>
+          <Link className="button" href="/brands/new">
+            {m.brands.add}
+          </Link>
+        </Empty>
       )}
       {brands.data.map((brand) => (
-        <section key={brand.id} className="panel spaced">
+        <section key={brand.id}>
           <h2>{brand.name}</h2>
-          {PLATFORMS.map((platform) => (
-            <Slot
-              key={platform}
-              brandId={brand.id}
-              platform={platform}
-              account={accounts.data?.find(
-                (a) => a.brand_id === brand.id && a.platform === platform,
-              )}
-              isTest={integrations.data?.find((i) => i.key === platform)?.is_mock ?? false}
-              onChanged={accounts.reload}
-            />
-          ))}
+          <div className="columns">
+            {PLATFORMS.map((platform) => (
+              <Slot
+                key={platform}
+                brandId={brand.id}
+                platform={platform}
+                account={accounts.data?.find(
+                  (a) => a.brand_id === brand.id && a.platform === platform,
+                )}
+                isTest={integrations.data?.find((i) => i.key === platform)?.is_mock ?? false}
+                onChanged={accounts.reload}
+              />
+            ))}
+          </div>
         </section>
       ))}
       <small>{t.remove}</small>
@@ -213,11 +219,11 @@ function Accounts() {
 
 export default function AccountsPage() {
   return (
-    <Shell>
-      <h1>{t.title}</h1>
+    <>
+      <PageHead title={t.title} text={t.intro} />
       <Suspense>
         <Accounts />
       </Suspense>
-    </Shell>
+    </>
   );
 }

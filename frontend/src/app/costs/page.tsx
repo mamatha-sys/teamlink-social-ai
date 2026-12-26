@@ -5,7 +5,8 @@ import { useState } from "react";
 
 import { BarTable } from "@/components/bars";
 import { str, TextField } from "@/components/fields";
-import { ErrorText, Shell, useCan, useFailure } from "@/components/shell";
+import { ErrorText, useCan, useFailure } from "@/components/shell";
+import { PageHead } from "@/components/ui";
 import { api, type Costs } from "@/lib/api";
 import { rupees } from "@/lib/format";
 import { m } from "@/lib/messages";
@@ -187,9 +188,9 @@ function CostsView() {
 
 export default function CostsPage() {
   return (
-    <Shell>
-      <h1>{t.title}</h1>
+    <>
+      <PageHead title={t.title} />
       <CostsView />
-    </Shell>
+    </>
   );
 }

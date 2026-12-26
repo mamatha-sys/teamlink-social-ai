@@ -41,3 +41,10 @@ export function toField(iso: string): string {
 export function fromField(value: string): string {
   return `${value}:00+05:30`;
 }
+
+/** The day in India, as "2027-01-05". */
+export function indiaDay(when: Date | string): string {
+  return toField(typeof when === "string" ? when : when.toISOString()).slice(0, 10);
+}
+
+export const mediaUrl = (id: string) => `/api/v1/media/${id}`;

@@ -3,17 +3,20 @@
 import { useParams } from "next/navigation";
 import { useState } from "react";
 
-import { ErrorText, Shell, useCan, useFailure } from "@/components/shell";
+import { ErrorText, useCan, useFailure } from "@/components/shell";
+import { PageHead, Pill, Steps, Tabs } from "@/components/ui";
 import { api, type Campaign } from "@/lib/api";
-import { rupees } from "@/lib/format";
+import { day, rupees } from "@/lib/format";
 import { errorText, m } from "@/lib/messages";
 import { useLoaded } from "@/lib/use-loaded";
 
+import { campaignTone } from "../tone";
 import { BriefForm } from "./brief-form";
 import { PlanView } from "./plan-view";
 import { PostsView } from "./posts-view";
 
 const t = m.campaigns;
+const STAGE: Record<string, number> = { planning: 1, plan_review: 1, active: 2, completed: 3 };
 const isWorking = (c: Campaign) => c.status in t.working && !c.error_code;
 
 function Working({ campaign, onRetry }: { campaign: Campaign; onRetry: () => void }) {
@@ -113,6 +116,7 @@ function CampaignView({ id }: { id: string }) {
   const canCreate = useCan("campaign.create");
   const { data: campaign, error, reload } = useLoaded<Campaign>(`/campaigns/${id}`, isWorking);
   const [actionError, setActionError] = useState("");
+  const [tab, setTab] = useState<"posts" | "plan" | "work" | null>(null);
 
   async function act(action: "retry" | "cancel") {
     setActionError("");
@@ -126,32 +130,48 @@ function CampaignView({ id }: { id: string }) {
 
   if (!campaign) return error ? <ErrorText text={error} /> : <p>{m.common.loading}</p>;
   const { status, plan } = campaign;
+  const written = ["active", "completed"].includes(status);
+  const tabs = [
+    ...(written ? [{ key: "posts" as const, label: t.tabs.posts }] : []),
+    ...(plan && status !== "planning" ? [{ key: "plan" as const, label: t.tabs.plan }] : []),
+    { key: "work" as const, label: t.tabs.work },
+  ];
+  // While something is asked of the person, that comes first.
+  const shown = tabs.find((x) => x.key === tab)?.key ?? tabs[0].key;
   return (
     <>
-      <div className="title-row">
-        <div>
-          <h1>{campaign.name}</h1>
-          <p className="who">
-            {campaign.brand} · {t.statuses[status]}
-          </p>
-        </div>
+      <PageHead
+        title={campaign.name}
+        back={{ href: "/campaigns", label: t.back }}
+        text={
+          <span className="actions">
+            <Pill tone={campaignTone(campaign)}>{t.statuses[status]}</Pill>
+            {campaign.brand} · {day(campaign.start_date)} – {day(campaign.end_date)}
+          </span>
+        }
+      >
         {canCreate && status !== "cancelled" && status !== "completed" && (
           <CancelButton onCancel={() => void act("cancel")} />
         )}
-      </div>
+      </PageHead>
+      {status !== "cancelled" && <Steps names={t.stages} at={STAGE[status] ?? 0} />}
       <ErrorText text={error || actionError} />
       {status in t.working && <Working campaign={campaign} onRetry={() => void act("retry")} />}
-      {status === "brief_review" && canCreate && (
-        <BriefForm campaign={campaign} onDone={() => void reload()} />
-      )}
-      {status === "active" && (
-        <PostsView campaign={campaign} onRetry={() => act("retry")} onChanged={reload} />
-      )}
       {status === "cancelled" && <p className="notice">{t.cancelled}</p>}
-      {plan && status !== "planning" && (
-        <PlanView campaign={campaign} plan={plan} onChanged={reload} />
+      {status === "brief_review" && canCreate ? (
+        <BriefForm campaign={campaign} onDone={() => void reload()} />
+      ) : (
+        <>
+          <Tabs label={campaign.name} tabs={tabs} current={shown} onChange={setTab} />
+          {shown === "posts" && (
+            <PostsView campaign={campaign} onRetry={() => act("retry")} onChanged={reload} />
+          )}
+          {shown === "plan" && plan && (
+            <PlanView campaign={campaign} plan={plan} onChanged={reload} />
+          )}
+          {shown === "work" && <Activity campaign={campaign} />}
+        </>
       )}
-      <Activity campaign={campaign} />
     </>
   );
 }
@@ -159,8 +179,8 @@ function CampaignView({ id }: { id: string }) {
 export default function CampaignPage() {
   const { id } = useParams<{ id: string }>();
   return (
-    <Shell>
+    <>
       <CampaignView id={id} />
-    </Shell>
+    </>
   );
 }

@@ -5,10 +5,13 @@ import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 
 import { str, TextArea } from "@/components/fields";
-import { ErrorText, Shell, useFailure } from "@/components/shell";
+import { ErrorText, useFailure } from "@/components/shell";
+import { Empty, PageHead } from "@/components/ui";
 import { api, type BrandSummary } from "@/lib/api";
 import { m } from "@/lib/messages";
 import { useLoaded } from "@/lib/use-loaded";
+
+const t = m.campaigns;
 
 function NewCampaign() {
   const router = useRouter();
@@ -16,6 +19,7 @@ function NewCampaign() {
   const { data: brands, error: loadError } = useLoaded<BrandSummary[]>("/brands");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [example, setExample] = useState("");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -37,47 +41,68 @@ function NewCampaign() {
   if (!brands) return loadError ? <ErrorText text={loadError} /> : <p>{m.common.loading}</p>;
   if (brands.length === 0) {
     return (
-      <>
-        <h1>{m.campaigns.add}</h1>
-        <p>{m.campaigns.needBrand}</p>
+      <Empty icon="brands" title={m.brands.empty} text={t.needBrand}>
         <Link className="button" href="/brands/new">
           {m.brands.add}
         </Link>
-      </>
+      </Empty>
     );
   }
   return (
-    <form method="post" className="panel" onSubmit={submit}>
-      <h1>{m.campaigns.add}</h1>
-      <label>
-        {m.campaigns.brand}
-        <select name="brand" required>
-          {brands.map((b) => (
-            <option key={b.id} value={b.id}>
-              {b.name}
-            </option>
+    <div className="wide-left">
+      <form method="post" className="panel" onSubmit={submit}>
+        <label>
+          {t.brand}
+          <select name="brand" required>
+            {brands.map((b) => (
+              <option key={b.id} value={b.id}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <TextArea
+          key={example}
+          label={t.brief}
+          hint={t.briefHint}
+          name="brief"
+          rows={6}
+          defaultValue={example}
+          minLength={10}
+          maxLength={2000}
+          required
+        />
+        <small>{t.examplesTitle}</small>
+        <div className="examples">
+          {t.examples.map(([name, text]) => (
+            <button key={name} type="button" className="quiet small" onClick={() => setExample(text)}>
+              {name}
+            </button>
           ))}
-        </select>
-      </label>
-      <TextArea
-        label={m.campaigns.brief}
-        hint={m.campaigns.briefHint}
-        name="brief"
-        rows={5}
-        minLength={10}
-        maxLength={2000}
-        required
-      />
-      <ErrorText text={error} />
-      <button disabled={busy}>{m.campaigns.start}</button>
-    </form>
+        </div>
+        <ErrorText text={error} />
+        <button disabled={busy}>{t.start}</button>
+      </form>
+      <section className="panel">
+        <h2>{t.what}</h2>
+        <ol className="plain start">
+          {t.next.map((text, i) => (
+            <li key={text}>
+              <span className="dot">{i + 1}</span>
+              <span>{text}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+    </div>
   );
 }
 
 export default function NewCampaignPage() {
   return (
-    <Shell>
+    <>
+      <PageHead title={t.add} back={{ href: "/campaigns", label: t.back }} />
       <NewCampaign />
-    </Shell>
+    </>
   );
 }

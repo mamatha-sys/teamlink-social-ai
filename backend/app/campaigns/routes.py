@@ -98,6 +98,12 @@ class CampaignSummary(BaseModel):
     end_date: date
 
 
+class CampaignRow(CampaignSummary):
+    posts: int
+    waiting: int  # for a person's approval
+    published: int
+
+
 class Spending(BaseModel):
     campaign_inr: float
     campaign_cap_inr: float
@@ -211,17 +217,22 @@ def _estimate(form: BriefForm) -> Estimate:
 
 
 @router.get("")
-async def list_campaigns(user: User) -> list[CampaignSummary]:
+async def list_campaigns(user: User) -> list[CampaignRow]:
     async with transaction(org_id=user.org_id) as conn:
         rows = await conn.execute(
             text(
                 "SELECT c.id, c.name, b.name AS brand, c.status, c.error_code,"
-                " c.start_date, c.end_date"
+                " c.start_date, c.end_date, count(i.id) AS posts,"
+                " count(i.id) FILTER (WHERE i.status = 'awaiting_approval') AS waiting,"
+                " count(i.id) FILTER (WHERE i.status = 'published') AS published"
                 " FROM campaigns c JOIN brands b ON b.id = c.brand_id"
-                " WHERE c.deleted_at IS NULL ORDER BY c.created_at DESC LIMIT 200"
+                " LEFT JOIN content_items i ON i.campaign_id = c.id AND i.deleted_at IS NULL"
+                "  AND i.status <> 'rejected'"
+                " WHERE c.deleted_at IS NULL GROUP BY c.id, b.name"
+                " ORDER BY c.created_at DESC LIMIT 200"
             )
         )
-        return [CampaignSummary(**row) for row in rows.mappings()]
+        return [CampaignRow(**row) for row in rows.mappings()]
 
 
 @router.post("", status_code=201)

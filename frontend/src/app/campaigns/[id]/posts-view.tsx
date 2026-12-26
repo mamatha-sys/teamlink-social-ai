@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 
-import { PostRow } from "@/components/post-row";
+import { PostCard } from "@/components/post-row";
 import { ErrorText, useCan } from "@/components/shell";
 import type { Campaign, PostSummary } from "@/lib/api";
 import { m } from "@/lib/messages";
@@ -44,8 +44,7 @@ export function PostsView({
   }
 
   return (
-    <section className="panel spaced">
-      <h2>{t.inCampaign}</h2>
+    <>
       <ErrorText text={error} />
       {working && (
         <p aria-live="polite">
@@ -54,15 +53,17 @@ export function PostsView({
       )}
       {decided && <p className="notice good">{t.allDone}</p>}
       {canCreate && (working || stopped) && (
-        <button className="quiet small" onClick={() => void retry()}>
-          {stopped ? t.retryAll : t.wake}
-        </button>
+        <p>
+          <button className="quiet small" onClick={() => void retry()}>
+            {stopped ? t.retryAll : t.wake}
+          </button>
+        </p>
       )}
-      <ul className="ideas">
+      <div className="cards">
         {data.map((post) => (
-          <PostRow key={post.id} post={post} />
+          <PostCard key={post.id} post={post} />
         ))}
-      </ul>
-    </section>
+      </div>
+    </>
   );
 }
