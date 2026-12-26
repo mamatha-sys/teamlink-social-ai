@@ -7,6 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncConnection
 
 from app.core.db import transaction
+from app.publishing.engine import get_publisher_engine
 from tests.conftest import Tenant
 
 
@@ -32,8 +33,9 @@ async def make_post(t: Tenant) -> Post:
         account = await one(
             c,
             "INSERT INTO social_accounts"
-            " (org_id, brand_id, platform, platform_account_id, display_name)"
-            " VALUES (:o, :b, 'instagram', :p, 'Test') RETURNING id",
+            " (org_id, brand_id, platform, platform_account_id, display_name,"
+            "  first_publish_approved_at)"
+            " VALUES (:o, :b, 'instagram', :p, 'Test', now()) RETURNING id",
             o=o,
             b=brand,
             p=str(uuid4()),
@@ -124,8 +126,9 @@ async def add_job(t: Tenant, p: Post, status: str, approval: UUID | None) -> UUI
         )
 
 
-async def set_job(t: Tenant, job: UUID, status: str) -> None:
-    async with transaction(org_id=t.org_id) as c:
+async def set_job(t: Tenant, job: UUID, status: str, *, publisher: bool = True) -> None:
+    engine = get_publisher_engine() if publisher else None
+    async with transaction(org_id=t.org_id, engine=engine) as c:
         await c.execute(
             text("UPDATE publishing_jobs SET status = :s WHERE id = :j"), {"s": status, "j": job}
         )

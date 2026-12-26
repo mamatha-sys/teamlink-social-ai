@@ -588,5 +588,15 @@ async def cancel(campaign_id: UUID, request: Request, user: Creator) -> None:
             text("UPDATE campaigns SET status = 'cancelled', error_code = NULL WHERE id = :c"),
             {"c": campaign_id},
         )
+        # A post that is being sent at this moment cannot be called back.
+        await conn.execute(
+            text(
+                "UPDATE publishing_jobs j SET status = 'cancelled' FROM content_variants v"
+                " JOIN content_items i ON i.id = v.content_item_id"
+                " WHERE v.id = j.content_variant_id AND i.campaign_id = :c AND j.status IN"
+                " ('pending','awaiting_approval','scheduled','paused','failed')"
+            ),
+            {"c": campaign_id},
+        )
         await _audit(conn, request, user, "campaign.cancelled", campaign_id)
     await nudge_campaign(_ref(user, campaign_id))

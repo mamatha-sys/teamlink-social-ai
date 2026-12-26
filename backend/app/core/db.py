@@ -17,7 +17,10 @@ def get_engine() -> AsyncEngine:
 
 @asynccontextmanager
 async def transaction(
-    *, org_id: UUID | None = None, user_id: UUID | None = None
+    *,
+    org_id: UUID | None = None,
+    user_id: UUID | None = None,
+    engine: AsyncEngine | None = None,
 ) -> AsyncIterator[AsyncConnection]:
     """One transaction, limited to a tenant.
 
@@ -25,7 +28,7 @@ async def transaction(
     carries one tenant's context into another request. Without org_id, tenant tables
     return no rows.
     """
-    async with get_engine().begin() as conn:
+    async with (engine or get_engine()).begin() as conn:
         await conn.execute(
             text(
                 "SELECT set_config('app.current_org_id', :org, true),"

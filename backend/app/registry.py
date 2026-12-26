@@ -7,7 +7,9 @@ from pydantic import SecretStr
 
 from app.core.config import Settings, get_settings
 from app.media.storage import LocalStorage, S3Storage, Storage
-from app.platforms.base import SocialPlatformAdapter
+from app.platforms.base import PLATFORMS, SocialPlatformAdapter
+from app.platforms.google import YouTube
+from app.platforms.meta import Facebook, Instagram
 from app.platforms.mock import MockPlatform
 from app.providers.anthropic import AnthropicLLM
 from app.providers.base import ImageProvider, LLMProvider, StockProvider, TTSProvider
@@ -24,9 +26,9 @@ FACTORIES: dict[str, dict[str, Callable[[], object]]] = {
     "tts": {"mock": MockTTS, "sarvam": SarvamTTS},
     "stock": {"mock": MockStock, "pexels": PexelsStock},
     "storage": {"local": LocalStorage, "s3": S3Storage},
-    "youtube": {"mock": lambda: MockPlatform("youtube")},
-    "instagram": {"mock": lambda: MockPlatform("instagram")},
-    "facebook": {"mock": lambda: MockPlatform("facebook")},
+    "youtube": {"mock": lambda: MockPlatform("youtube"), "google": YouTube},
+    "instagram": {"mock": lambda: MockPlatform("instagram"), "meta": Instagram},
+    "facebook": {"mock": lambda: MockPlatform("facebook"), "meta": Facebook},
 }
 
 
@@ -38,6 +40,9 @@ NEEDS = [
     ("tts", "sarvam", "sarvam_api_key"),
     ("stock", "pexels", "pexels_api_key"),
     ("storage", "s3", "s3_endpoint_url", "s3_bucket", "s3_access_key_id", "s3_secret_access_key"),
+    ("youtube", "google", "google_client_id", "google_client_secret"),
+    ("instagram", "meta", "meta_app_id", "meta_app_secret"),
+    ("facebook", "meta", "meta_app_id", "meta_app_secret"),
 ]
 
 
@@ -101,6 +106,15 @@ def get_storage() -> Storage:
 
 
 def get_platform(platform: str) -> SocialPlatformAdapter:
-    if platform not in ("youtube", "instagram", "facebook"):
+    if platform not in PLATFORMS:
         raise ValueError(f"unsupported platform: {platform}")
     return cast(SocialPlatformAdapter, _build(platform))
+
+
+def platform_for(platform: str, *, account_is_mock: bool) -> SocialPlatformAdapter | None:
+    """A test account always gets the mock. A real account never does: None means that the real
+    connection is switched off in the configuration."""
+    if account_is_mock:
+        return MockPlatform(platform)
+    adapter = get_platform(platform)
+    return None if adapter.is_mock else adapter

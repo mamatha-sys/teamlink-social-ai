@@ -3,7 +3,6 @@ from pydantic import ValidationError
 
 from app import registry
 from app.core.config import Settings, get_settings
-from app.platforms.base import PostDraft
 from app.providers.base import ImageRequest, LLMRequest, TTSRequest
 
 
@@ -31,11 +30,12 @@ async def test_mock_providers_say_they_are_mocks_and_cost_nothing() -> None:
         assert result.is_mock and result.cost_usd == 0
 
 
-async def test_mock_publish_retry_returns_the_same_post() -> None:
-    post = PostDraft("image", "", "caption", [], [], contains_synthetic_media=True)
-    platform = registry.get_platform("instagram")
-    first = await platform.publish("acct", post, "key-1")
-    again = await platform.publish("acct", post, "key-1")
-    other = await platform.publish("acct", post, "key-2")
-    assert first == again != other
-    assert first.is_mock and first.url is None
+def test_a_real_account_never_uses_a_mock() -> None:
+    assert registry.platform_for("instagram", account_is_mock=False) is None
+    assert registry.platform_for("instagram", account_is_mock=True).is_mock
+
+
+def test_the_token_key_must_be_a_real_key() -> None:
+    for bad in ("", "short", "x" * 44):
+        with pytest.raises(ValidationError, match="TOKEN_KEY"):
+            Settings(**(get_settings().model_dump() | {"token_key": bad}))

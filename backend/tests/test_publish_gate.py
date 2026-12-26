@@ -8,6 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 
 from app.core.db import transaction
+from app.publishing.engine import get_publisher_engine
 from tests.conftest import Tenant
 from tests.content import (
     add_job,
@@ -35,11 +36,57 @@ async def edit_caption(t: Tenant, variant: object, caption: str = "changed") -> 
         )
 
 
-@pytest.mark.parametrize("status", SENDING)
-async def test_refused_without_approval(tenant: Tenant, status: str) -> None:
+async def test_refused_without_approval(tenant: Tenant) -> None:
     post = await make_post(tenant)
     with pytest.raises(DBAPIError, match="no valid approval"):
-        await add_job(tenant, post, status, None)
+        await add_job(tenant, post, "scheduled", None)
+    job = await add_job(tenant, post, "pending", None)
+    for status in SENDING:
+        with pytest.raises(DBAPIError, match="no valid approval"):
+            await set_job(tenant, job, status)
+
+
+@pytest.mark.parametrize("status", ["uploading", "processing", "published"])
+async def test_only_the_publisher_can_send(tenant: Tenant, status: str) -> None:
+    """The web application and the AI workers use another database role, and it is refused."""
+    post = await make_post(tenant)
+    approval = await approve(tenant, post)
+    with pytest.raises(DBAPIError, match="only the publisher"):
+        await add_job(tenant, post, status, approval)
+    job = await add_job(tenant, post, "scheduled", approval)
+    with pytest.raises(DBAPIError, match="only the publisher|publishing_jobs_check"):
+        await set_job(tenant, job, status, publisher=False)
+    await set_job(tenant, job, "uploading")
+    with pytest.raises(DBAPIError, match="only the publisher"):
+        await set_job(tenant, job, "failed", publisher=False)
+
+
+async def test_the_publisher_cannot_approve_or_change_content(tenant: Tenant) -> None:
+    post = await make_post(tenant)
+    approval = await request_approval(tenant, post)
+    for statement in (
+        "UPDATE approval_requests SET decision = 'approved' WHERE id = :id",
+        "UPDATE content_variants SET caption = 'x' WHERE id = :id",
+        "UPDATE publishing_jobs SET approval_request_id = :id",
+        "UPDATE social_accounts SET first_publish_approved_at = now() WHERE id = :id",
+        "INSERT INTO approval_requests (id) VALUES (:id)",
+    ):
+        with pytest.raises(DBAPIError, match="permission denied"):
+            async with transaction(org_id=tenant.org_id, engine=get_publisher_engine()) as c:
+                await c.execute(text(statement), {"id": approval})
+
+
+async def test_the_first_post_needs_a_persons_yes(
+    tenant: Tenant, admin: psycopg.Connection
+) -> None:
+    post = await make_post(tenant)
+    job = await add_job(tenant, post, "scheduled", await approve(tenant, post))
+    admin.execute(
+        "UPDATE social_accounts SET first_publish_approved_at = NULL WHERE id = %s",
+        [post.account_id],
+    )
+    with pytest.raises(DBAPIError, match="account is not ready"):
+        await set_job(tenant, job, "uploading")
 
 
 @pytest.mark.parametrize("decision", ["pending", "rejected", "changes_requested"])
@@ -164,13 +211,12 @@ async def test_kill_switch_stops_uploads(
     await set_job(tenant, job, "uploading")
 
 
-@pytest.mark.parametrize("status", SENDING)
-async def test_an_approval_of_the_words_cannot_publish(tenant: Tenant, status: str) -> None:
+async def test_an_approval_of_the_words_cannot_publish(tenant: Tenant) -> None:
     post = await make_post(tenant)
     approval = await request_approval(tenant, post, covers="words")
     await decide(tenant, approval, "approved")
     with pytest.raises(DBAPIError, match="only the words were approved"):
-        await add_job(tenant, post, status, approval)
+        await add_job(tenant, post, "scheduled", approval)
     with pytest.raises(DBAPIError, match="cannot be changed"):
         async with transaction(org_id=tenant.org_id) as c:
             await c.execute(

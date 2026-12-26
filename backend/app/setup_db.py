@@ -18,16 +18,26 @@ def _connect() -> psycopg.Connection:
     return psycopg.connect(url.set(drivername="postgresql").render_as_string(hide_password=False))
 
 
-def ensure_app_role() -> None:
-    password = get_settings().db_app_password.get_secret_value()
+def ensure_roles() -> None:
+    """Neither role can bypass row-level security. Only the publisher may publish."""
+    settings = get_settings()
+    publisher = settings.db_publisher_password.get_secret_value()
+    if not publisher:
+        raise SystemExit("DB_PUBLISHER_PASSWORD is empty")
+    passwords = {
+        "teamlink_app": settings.db_app_password.get_secret_value(),
+        "teamlink_publisher": publisher,
+    }
     with _connect() as conn:
-        exists = conn.execute("SELECT 1 FROM pg_roles WHERE rolname = 'teamlink_app'").fetchone()
-        verb = sql.SQL("ALTER" if exists else "CREATE")
-        conn.execute(
-            sql.SQL("{} ROLE teamlink_app LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD {}").format(
-                verb, sql.Literal(password)
+        for role, password in passwords.items():
+            exists = conn.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", [role]).fetchone()
+            conn.execute(
+                sql.SQL("{} ROLE {} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD {}").format(
+                    sql.SQL("ALTER" if exists else "CREATE"),
+                    sql.Identifier(role),
+                    sql.Literal(password),
+                )
             )
-        )
 
 
 def ensure_owner(*, org_name: str, email: str, full_name: str, password: str) -> bool:
@@ -62,7 +72,7 @@ def ensure_owner(*, org_name: str, email: str, full_name: str, password: str) ->
 
 
 def main() -> None:
-    ensure_app_role()
+    ensure_roles()
     command.upgrade(Config("alembic.ini"), "head")
     created = ensure_owner(
         org_name=os.environ.get("OWNER_ORG_NAME") or "Teamlink",

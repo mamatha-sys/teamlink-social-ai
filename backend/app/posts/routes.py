@@ -348,7 +348,7 @@ async def get_post(post_id: UUID, user: User) -> PostDetail:
         )
 
 
-async def _locked(
+async def locked_post(
     conn: AsyncConnection, post_id: UUID, *allowed: str, seen: str | None = None
 ) -> Any:
     """The post, locked, and only if it is still what the person saw."""
@@ -413,6 +413,20 @@ async def _decide(
         raise HTTPException(409, "post_moved_on")
 
 
+async def _nothing_sent(conn: AsyncConnection, post_id: UUID) -> None:
+    """Words that are already on one platform are not changed for the others."""
+    sent = await conn.scalar(
+        text(
+            "SELECT EXISTS (SELECT 1 FROM publishing_jobs j JOIN content_variants v"
+            " ON v.id = j.content_variant_id WHERE v.content_item_id = :i"
+            " AND j.status IN ('uploading','processing','published'))"
+        ),
+        {"i": post_id},
+    )
+    if sent:
+        raise HTTPException(409, "already_sent")
+
+
 async def _set_status(conn: AsyncConnection, post_id: UUID, status: str) -> None:
     await conn.execute(
         text("UPDATE content_items SET status = :s WHERE id = :i"), {"s": status, "i": post_id}
@@ -429,7 +443,7 @@ async def confirm_flag(
 ) -> None:
     """A person says: I read these words and I can stand behind them."""
     async with transaction(org_id=user.org_id, user_id=user.user_id) as conn:
-        row = await _locked(conn, post_id, "awaiting_approval")
+        row = await locked_post(conn, post_id, "awaiting_approval")
         changed = (
             await conn.execute(
                 text(
@@ -457,7 +471,7 @@ async def approve(post_id: UUID, body: Decision, request: Request, user: Approve
     """First the words, then the finished post with its picture or video. Only the second
     approval can lead to publishing."""
     async with transaction(org_id=user.org_id, user_id=user.user_id) as conn:
-        row = await _locked(conn, post_id, "awaiting_approval", seen=body.seen)
+        row = await locked_post(conn, post_id, "awaiting_approval", seen=body.seen)
         if row["open_flags"]:
             raise HTTPException(422, "flags_not_confirmed")
         own = await _made_it(conn, user, row)
@@ -480,7 +494,7 @@ async def approve(post_id: UUID, body: Decision, request: Request, user: Approve
 @router.post("/{post_id}/request-changes", status_code=202)
 async def request_changes(post_id: UUID, body: Comments, request: Request, user: Approver) -> None:
     async with transaction(org_id=user.org_id, user_id=user.user_id) as conn:
-        row = await _locked(conn, post_id, "awaiting_approval", seen=body.seen)
+        row = await locked_post(conn, post_id, "awaiting_approval", seen=body.seen)
         await _decide(conn, post_id, user, "changes_requested", body.comments)
         await conn.execute(
             text(
@@ -498,7 +512,7 @@ async def request_changes(post_id: UUID, body: Comments, request: Request, user:
 @router.post("/{post_id}/reject", status_code=204)
 async def reject(post_id: UUID, body: Decision, request: Request, user: Approver) -> None:
     async with transaction(org_id=user.org_id, user_id=user.user_id) as conn:
-        row = await _locked(conn, post_id, "awaiting_approval", seen=body.seen)
+        row = await locked_post(conn, post_id, "awaiting_approval", seen=body.seen)
         await _decide(conn, post_id, user, "rejected", None)
         await _set_status(conn, post_id, "rejected")
         await _audit(conn, request, user, "post.rejected", post_id)
@@ -509,9 +523,10 @@ async def reject(post_id: UUID, body: Decision, request: Request, user: Approver
 async def edit(post_id: UUID, body: Edit, request: Request, user: Editor) -> None:
     """A person's own words become a new version. They are checked again but not rewritten."""
     async with transaction(org_id=user.org_id, user_id=user.user_id) as conn:
-        row = await _locked(
-            conn, post_id, "awaiting_approval", "producing", "approved", seen=body.seen
+        row = await locked_post(
+            conn, post_id, "awaiting_approval", "producing", "approved", "scheduled", seen=body.seen
         )
+        await _nothing_sent(conn, post_id)
         found = await load_kit(conn, row["brand_id"])
         if found is None:
             raise HTTPException(409, "BRAND_MISSING")
@@ -541,9 +556,10 @@ async def edit(post_id: UUID, body: Edit, request: Request, user: Editor) -> Non
 async def new_media(post_id: UUID, body: Decision, request: Request, user: Editor) -> None:
     """The words are fine but the pictures or the voice are not. Buys new ones."""
     async with transaction(org_id=user.org_id, user_id=user.user_id) as conn:
-        row = await _locked(
-            conn, post_id, "awaiting_approval", "producing", "approved", seen=body.seen
+        row = await locked_post(
+            conn, post_id, "awaiting_approval", "producing", "approved", "scheduled", seen=body.seen
         )
+        await _nothing_sent(conn, post_id)
         failed = row["status"] == "producing" and row["error_code"]
         if not failed and not row["media_report"]:
             raise HTTPException(409, "post_moved_on")
@@ -562,7 +578,7 @@ async def new_media(post_id: UUID, body: Decision, request: Request, user: Edito
 @router.post("/{post_id}/retry", status_code=202)
 async def retry(post_id: UUID, request: Request, user: Editor) -> None:
     async with transaction(org_id=user.org_id, user_id=user.user_id) as conn:
-        row = await _locked(conn, post_id, *UNFINISHED)
+        row = await locked_post(conn, post_id, *UNFINISHED)
         # Without a recorded error the work may still be running, so only wake the workflow.
         if row["error_code"]:
             await conn.execute(

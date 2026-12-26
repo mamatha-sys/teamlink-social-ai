@@ -1,5 +1,6 @@
 """Tests run against a real PostgreSQL 18 and Redis, because the rules under test live there."""
 
+import base64
 import os
 import secrets
 import tempfile
@@ -16,6 +17,8 @@ os.environ["DB_NAME"] = "teamlink_test"
 os.environ["DB_ADMIN_USER"] = "postgres"
 os.environ["DB_ADMIN_PASSWORD"] = os.environ.get("TEST_DB_PASSWORD", "test")
 os.environ["DB_APP_PASSWORD"] = "app-test-password"
+os.environ["DB_PUBLISHER_PASSWORD"] = "publisher-test-password"
+os.environ["TOKEN_KEY"] = base64.b64encode(secrets.token_bytes(32)).decode()
 os.environ["REDIS_URL"] = os.environ.get("TEST_REDIS_URL", "redis://localhost:56379/15")
 os.environ["JWT_SECRET"] = secrets.token_urlsafe(48)
 os.environ["LLM_PROVIDER"] = "mock"
@@ -31,7 +34,8 @@ from app.core.db import get_engine  # noqa: E402
 from app.core.redis import get_redis  # noqa: E402
 from app.identity.security import hash_password  # noqa: E402
 from app.main import app  # noqa: E402
-from app.setup_db import ensure_app_role  # noqa: E402
+from app.publishing.engine import get_publisher_engine  # noqa: E402
+from app.setup_db import ensure_roles  # noqa: E402
 
 PASSWORD = "correct horse battery"
 PASSWORD_HASH = hash_password(PASSWORD)
@@ -47,7 +51,7 @@ def database() -> None:
     with psycopg.connect(dsn("postgres"), autocommit=True) as conn:
         conn.execute("DROP DATABASE IF EXISTS teamlink_test WITH (FORCE)")
         conn.execute("CREATE DATABASE teamlink_test")
-    ensure_app_role()
+    ensure_roles()
     command.upgrade(Config("alembic.ini"), "head")
 
 
@@ -55,6 +59,7 @@ def database() -> None:
 async def connections() -> AsyncIterator[None]:
     yield
     await get_engine().dispose()
+    await get_publisher_engine().dispose()
     await get_redis().aclose()
 
 

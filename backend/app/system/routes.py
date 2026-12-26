@@ -10,7 +10,7 @@ from sqlalchemy import text
 
 from app.core.config import get_settings
 from app.core.db import get_engine
-from app.core.redis import get_redis
+from app.core.redis import ALIVE_KEY, get_redis
 from app.core.temporal import get_temporal
 from app.identity.deps import User
 from app.media.render import renderer_works
@@ -41,6 +41,11 @@ async def _database() -> None:
 
 async def _redis() -> None:
     await get_redis().ping()
+
+
+async def _publisher() -> None:
+    if not await get_redis().exists(ALIVE_KEY):
+        raise RuntimeError("the publisher is not running")
 
 
 async def _workflows() -> None:
@@ -96,6 +101,7 @@ async def status(user: User) -> SystemStatus:
         "redis": _redis,
         "workflows": _workflows,
         "renderer": renderer_works,
+        "publisher": _publisher,
     }
     results = await asyncio.gather(*(_passes(name, check) for name, check in checks.items()))
     return SystemStatus(

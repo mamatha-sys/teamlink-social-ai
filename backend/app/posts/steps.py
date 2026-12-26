@@ -179,7 +179,7 @@ async def drop_media(conn: AsyncConnection, item_id: UUID) -> None:
         text(
             "UPDATE publishing_jobs j SET status = 'cancelled' FROM content_variants v"
             " WHERE v.id = j.content_variant_id AND v.content_item_id = :i"
-            " AND j.status IN ('pending','awaiting_approval','scheduled','paused')"
+            " AND j.status IN ('pending','awaiting_approval','scheduled','paused','failed')"
         ),
         {"i": item_id},
     )

@@ -4,6 +4,8 @@ from redis.asyncio import Redis
 
 from app.core.config import get_settings
 
+ALIVE_KEY = "publisher:alive"
+
 
 @lru_cache
 def get_redis() -> Redis:

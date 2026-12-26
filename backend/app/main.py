@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -5,6 +6,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.accounts.routes import router as accounts_router
 from app.brands.routes import router as brands_router
 from app.campaigns.routes import router as campaigns_router
 from app.core.config import get_settings
@@ -13,12 +15,15 @@ from app.core.redis import get_redis
 from app.identity.routes import router as auth_router
 from app.media.routes import router as media_router
 from app.posts.routes import router as posts_router
+from app.publishing.routes import router as publishing_router
 from app.registry import check_configuration
 from app.system.routes import router as system_router
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    # Web addresses can carry secrets, so requests are not logged.
+    logging.getLogger("httpx2").setLevel(logging.WARNING)
     check_configuration()
     yield
     await get_engine().dispose()
@@ -48,3 +53,5 @@ app.include_router(brands_router)
 app.include_router(campaigns_router)
 app.include_router(posts_router)
 app.include_router(media_router)
+app.include_router(accounts_router)
+app.include_router(publishing_router)

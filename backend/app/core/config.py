@@ -1,8 +1,9 @@
+import base64
 from decimal import Decimal
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
@@ -21,6 +22,8 @@ class Settings(BaseSettings):
     db_admin_user: str = "teamlink_admin"
     db_admin_password: SecretStr = SecretStr("")
     db_app_password: SecretStr
+    # Only the publisher and the database setup have this one.
+    db_publisher_password: SecretStr = SecretStr("")
 
     redis_url: str = "redis://redis:6379/0"
 
@@ -64,6 +67,25 @@ class Settings(BaseSettings):
     youtube_adapter: str = "mock"
     instagram_adapter: str = "mock"
     facebook_adapter: str = "mock"
+    google_client_id: str = ""
+    google_client_secret: SecretStr = SecretStr("")
+    meta_app_id: str = ""
+    meta_app_secret: SecretStr = SecretStr("")
+    meta_graph_version: str = "v26.0"
+    # 32 random bytes in base64. Account tokens are encrypted with it. If it is lost, every
+    # account has to be connected again.
+    token_key: SecretStr
+
+    @field_validator("token_key")
+    @classmethod
+    def token_key_is_a_key(cls, value: SecretStr) -> SecretStr:
+        try:
+            usable = len(base64.b64decode(value.get_secret_value(), validate=True)) == 32
+        except ValueError:
+            usable = False
+        if not usable:
+            raise ValueError("TOKEN_KEY must be 32 random bytes in base64")
+        return value
 
     @model_validator(mode="after")
     def https_outside_local(self) -> "Settings":
@@ -92,6 +114,10 @@ class Settings(BaseSettings):
     @property
     def app_database_url(self) -> URL:
         return self._url("teamlink_app", self.db_app_password)
+
+    @property
+    def publisher_database_url(self) -> URL:
+        return self._url("teamlink_publisher", self.db_publisher_password)
 
 
 @lru_cache
