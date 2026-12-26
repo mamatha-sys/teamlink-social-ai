@@ -10,7 +10,10 @@ CREATE UNIQUE INDEX social_accounts_brand_platform_uq
   ON social_accounts (brand_id, platform) WHERE deleted_at IS NULL;
 
 -- What has been done so far on the platform. It is saved before every step that cannot be undone.
-ALTER TABLE publishing_jobs ADD COLUMN publish_state jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE publishing_jobs
+  ADD COLUMN publish_state jsonb NOT NULL DEFAULT '{}',
+  -- A person did what the platform's API cannot do.
+  ADD COLUMN manual_done boolean NOT NULL DEFAULT false;
 
 ALTER TABLE analytics_snapshots ADD COLUMN is_mock boolean NOT NULL DEFAULT false;
 
@@ -19,6 +22,10 @@ ALTER TABLE analytics_snapshots ADD COLUMN is_mock boolean NOT NULL DEFAULT fals
 CREATE FUNCTION guard_publisher_only() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE sending CONSTANT text[] := ARRAY['uploading','processing','published'];
 BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.status = 'published' AND OLD.status = 'published'
+     AND to_jsonb(NEW) - 'manual_done' - 'updated_at' = to_jsonb(OLD) - 'manual_done' - 'updated_at' THEN
+    RETURN NEW;  -- noting that the manual step is done changes nothing about the publishing
+  END IF;
   IF current_user <> 'teamlink_publisher' AND (NEW.status = ANY(sending)
        OR (TG_OP = 'UPDATE' AND OLD.status = ANY(sending))) THEN
     RAISE EXCEPTION 'publishing refused: only the publisher may do this';
@@ -100,3 +107,8 @@ $$;
 REVOKE ALL ON FUNCTION due_publishing_jobs(), due_metrics(), due_account_checks() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION due_publishing_jobs(), due_metrics(), due_account_checks()
   TO teamlink_publisher;
+
+-- The month of the budget begins at midnight in India.
+CREATE FUNCTION month_start() RETURNS timestamptz LANGUAGE sql STABLE AS $$
+  SELECT date_trunc('month', now(), 'Asia/Kolkata')
+$$;

@@ -72,7 +72,8 @@ class Job(BaseModel):
 JOBS = """
 SELECT j.id, i.id AS post_id, i.title, a.platform, a.display_name AS account, a.is_mock, j.status,
   j.scheduled_at, j.published_at, j.external_url AS url, j.last_error_code AS error_code,
-  j.last_error AS error, j.publish_state->>'manual_step' AS manual_step
+  j.last_error AS error, CASE WHEN NOT j.manual_done THEN j.publish_state->>'manual_step' END
+  AS manual_step
 FROM publishing_jobs j
 JOIN social_accounts a ON a.id = j.social_account_id
 JOIN content_variants v ON v.id = j.content_variant_id
@@ -281,6 +282,23 @@ async def cancel(job_id: UUID, request: Request, user: Scheduler) -> None:
         )
         await settle(conn, post_id)
         await _audit(conn, request, user, "post.unscheduled", post_id, {"job": str(job_id)})
+
+
+@router.post("/publishing/jobs/{job_id}/manual-done", status_code=204)
+async def manual_done(job_id: UUID, request: Request, user: Scheduler) -> None:
+    """The person has done on the platform what its API cannot do."""
+    async with transaction(org_id=user.org_id, user_id=user.user_id) as conn:
+        post_id = await conn.scalar(
+            text(
+                "UPDATE publishing_jobs j SET manual_done = true FROM content_variants v"
+                " WHERE j.id = :j AND v.id = j.content_variant_id AND j.status = 'published'"
+                " RETURNING v.content_item_id"
+            ),
+            {"j": job_id},
+        )
+        if post_id is None:
+            raise HTTPException(404, "not_found")
+        await _audit(conn, request, user, "post.manual_step_done", post_id, {"job": str(job_id)})
 
 
 @router.get("/publishing/controls")

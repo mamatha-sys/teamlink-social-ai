@@ -189,7 +189,7 @@ async def _audit(
     )
 
 
-async def _caps(conn: AsyncConnection) -> tuple[float, float]:
+async def spending_caps(conn: AsyncConnection) -> tuple[float, float]:
     row = (
         await conn.execute(
             text(
@@ -292,7 +292,7 @@ async def get_campaign(campaign_id: UUID, user: User) -> CampaignDetail:
         )
         if row is None:
             raise HTTPException(404, "not_found")
-        campaign_cap, month_cap = await _caps(conn)
+        campaign_cap, month_cap = await spending_caps(conn)
         spent = (
             await conn.execute(
                 text(
@@ -378,7 +378,7 @@ async def start_planning(
             raise HTTPException(422, "start_date_in_past")
         if _estimate(form).posts > MAX_PIECES:
             raise HTTPException(422, "too_many_posts")
-        campaign_cap, _month = await _caps(conn)
+        campaign_cap, _month = await spending_caps(conn)
         if form.budget_inr > campaign_cap:
             raise HTTPException(422, "budget_above_cap")
         # A topic that was found sensitive stays sensitive. Editing can only add more.

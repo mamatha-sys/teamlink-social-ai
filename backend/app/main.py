@@ -13,6 +13,7 @@ from app.core.config import get_settings
 from app.core.db import get_engine
 from app.core.redis import get_redis
 from app.identity.routes import router as auth_router
+from app.insights.routes import router as insights_router
 from app.media.routes import router as media_router
 from app.posts.routes import router as posts_router
 from app.publishing.routes import router as publishing_router
@@ -55,3 +56,4 @@ app.include_router(posts_router)
 app.include_router(media_router)
 app.include_router(accounts_router)
 app.include_router(publishing_router)
+app.include_router(insights_router)
