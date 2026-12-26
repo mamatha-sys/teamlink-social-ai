@@ -47,6 +47,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const failure = useFailure();
   const [me, setMe] = useState<Me | null>(null);
   const [integrations, setIntegrations] = useState<Integration[]>([]);
+  const [waiting, setWaiting] = useState(0);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -55,6 +56,7 @@ export function Shell({ children }: { children: ReactNode }) {
         const loaded = await api<Me>("GET", "/auth/me");
         setIntegrations(await api<Integration[]>("GET", "/system/integrations"));
         setMe(loaded);
+        setWaiting(await api<number>("GET", "/posts/waiting-count"));
       } catch (e) {
         setError(failure(e));
       }
@@ -84,6 +86,10 @@ export function Shell({ children }: { children: ReactNode }) {
         <header className="topbar">
           <strong>{me.organization}</strong>
           <Link href="/">{m.nav.campaigns}</Link>
+          <Link href="/approvals">
+            {m.nav.approvals}
+            {waiting > 0 && <span className="count">{waiting}</span>}
+          </Link>
           <Link href="/brands">{m.nav.brands}</Link>
           <Link href="/system">{m.nav.system}</Link>
           <Link href="/settings">{m.nav.settings}</Link>

@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     tts_provider: str = "mock"
     stock_provider: str = "mock"
     anthropic_api_key: SecretStr = SecretStr("")
+    gemini_api_key: SecretStr = SecretStr("")
+    review_llm_model: str = "gemini-3.8-flash"
     llm_model_strong: str = "claude-sonnet-5-6"
     llm_model_escalation: str = "claude-opus-5-6"
     # Used to turn dollar prices into rupees. Kept a little above the market rate, so the

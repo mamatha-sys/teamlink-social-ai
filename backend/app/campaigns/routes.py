@@ -549,7 +549,7 @@ async def request_changes(
 @router.post("/{campaign_id}/retry", status_code=202)
 async def retry(campaign_id: UUID, request: Request, user: Creator) -> None:
     async with transaction(org_id=user.org_id, user_id=user.user_id) as conn:
-        row = await _locked(conn, campaign_id, "reading_brief", "planning")
+        row = await _locked(conn, campaign_id, "reading_brief", "planning", "active")
         # Without a recorded error the work may still be running, so only wake the workflow.
         if row.error_code:
             new_run = row.error_code != "WORKFLOW_UNAVAILABLE"
@@ -558,6 +558,23 @@ async def retry(campaign_id: UUID, request: Request, user: Creator) -> None:
                 {"c": campaign_id, "n": int(new_run)},
             )
             await _audit(conn, request, user, "campaign.retried", campaign_id)
+        if row.status == "active":
+            failed = await conn.execute(
+                text(
+                    "UPDATE content_items SET error_code = NULL, run_no = run_no + 1"
+                    " WHERE campaign_id = :c AND error_code IS NOT NULL"
+                ),
+                {"c": campaign_id},
+            )
+            if failed.rowcount:
+                await _audit(
+                    conn,
+                    request,
+                    user,
+                    "campaign.posts_retried",
+                    campaign_id,
+                    {"posts": failed.rowcount},
+                )
     await nudge_campaign(_ref(user, campaign_id))
 
 

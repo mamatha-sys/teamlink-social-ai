@@ -162,3 +162,29 @@ async def test_kill_switch_stops_uploads(
     finally:
         admin.execute("UPDATE publishing_controls SET paused = false")
     await set_job(tenant, job, "uploading")
+
+
+@pytest.mark.parametrize("status", SENDING)
+async def test_an_approval_of_the_words_cannot_publish(tenant: Tenant, status: str) -> None:
+    post = await make_post(tenant)
+    approval = await request_approval(tenant, post, covers="words")
+    await decide(tenant, approval, "approved")
+    with pytest.raises(DBAPIError, match="only the words were approved"):
+        await add_job(tenant, post, status, approval)
+    with pytest.raises(DBAPIError, match="cannot be changed"):
+        async with transaction(org_id=tenant.org_id) as c:
+            await c.execute(
+                text("UPDATE approval_requests SET covers = 'post' WHERE id = :a"), {"a": approval}
+            )
+
+
+async def test_a_post_without_an_account_cannot_be_sent(tenant: Tenant) -> None:
+    post = await make_post(tenant)
+    async with transaction(org_id=tenant.org_id) as c:
+        await c.execute(
+            text("UPDATE content_variants SET social_account_id = NULL WHERE id = :v"),
+            {"v": post.variant_id},
+        )
+    approval = await approve(tenant, post)
+    with pytest.raises(DBAPIError, match="account does not match"):
+        await add_job(tenant, post, "scheduled", approval)

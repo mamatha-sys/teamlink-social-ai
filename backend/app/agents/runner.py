@@ -15,7 +15,7 @@ from sqlalchemy.exc import DBAPIError
 from app.core.config import get_settings
 from app.core.db import transaction
 from app.providers.base import ErrorKind, LLMProvider, LLMRequest, ProviderError
-from app.registry import get_llm
+from app.registry import get_llm, get_review_llm
 
 # Three tries with the usual model, then one with the stronger one (Section 4.5).
 MAX_TRIES = 4
@@ -42,6 +42,7 @@ class AgentTask[Output: BaseModel]:
     check: Callable[[Output], list[str]]  # business rules; returns what is wrong
     sample: Callable[[], dict[str, Any]]
     max_output_tokens: int = 16_000
+    reviewer: bool = False  # use the reviewing model, never the one that wrote the text
 
 
 @dataclass(frozen=True)
@@ -63,10 +64,14 @@ class _Call:
 
 
 async def run_task[Output: BaseModel](
-    org_id: UUID, campaign_id: UUID, node_key: str, task: AgentTask[Output]
+    org_id: UUID,
+    campaign_id: UUID,
+    node_key: str,
+    task: AgentTask[Output],
+    content_item_id: UUID | None = None,
 ) -> AgentResult[Output]:
     """Safe to call again with the same node_key: a finished result is reused, not bought twice."""
-    llm = get_llm()
+    llm = get_review_llm() if task.reviewer else get_llm()
     await _close_interrupted(org_id, campaign_id, node_key)
     while True:
         done, tries, feedback = await _history(org_id, campaign_id, node_key)
@@ -83,7 +88,7 @@ async def run_task[Output: BaseModel](
             tier="strong" if tries < MAX_TRIES - 1 else "escalation",
             sample=task.sample,
         )
-        call = await _start(org_id, campaign_id, node_key, task, llm, request)
+        call = await _start(org_id, campaign_id, node_key, task, llm, request, content_item_id)
         try:
             result = await llm.complete(request)
         except ProviderError as exc:
@@ -145,6 +150,7 @@ async def _start(
     task: AgentTask[Any],
     llm: LLMProvider,
     request: LLMRequest,
+    content_item_id: UUID | None,
 ) -> _Call:
     reserved = llm.worst_case_cost_usd(request) * get_settings().usd_inr
     try:
@@ -154,11 +160,11 @@ async def _start(
                     text(
                         "INSERT INTO agent_executions (org_id, campaign_id, agent_id,"
                         " workflow_execution_id, node_key, attempt, api_provider_id, is_mock,"
-                        " prompt_version, reserved_inr)"
+                        " prompt_version, reserved_inr, content_item_id)"
                         " SELECT :org, c.id, a.id, c.workflow_execution_id, :node,"
                         "  1 + (SELECT count(*) FROM agent_executions e"
                         "       WHERE e.campaign_id = c.id AND e.node_key = :node),"
-                        "  p.id, :mock, :version, :reserved"
+                        "  p.id, :mock, :version, :reserved, :item"
                         " FROM campaigns c, ai_agents a, api_providers p"
                         " WHERE c.id = :campaign AND c.status <> 'cancelled'"
                         " AND a.code = :agent AND p.key = :provider"
@@ -173,6 +179,7 @@ async def _start(
                         "mock": llm.is_mock,
                         "version": task.prompt_version,
                         "reserved": reserved,
+                        "item": content_item_id,
                     },
                 )
             ).one_or_none()
@@ -225,9 +232,12 @@ async def _finish(
         await conn.execute(
             text(
                 "INSERT INTO cost_transactions (org_id, campaign_id, agent_execution_id,"
-                " provider_id, category, amount_inr, amount_usd, fx_rate, units, unit_name)"
-                " SELECT :org, :campaign, :execution, id, 'llm', :inr, :usd, :fx, :units, 'tokens'"
-                " FROM api_providers WHERE key = :provider"
+                " provider_id, category, amount_inr, amount_usd, fx_rate, units, unit_name,"
+                " content_item_id)"
+                " SELECT :org, :campaign, e.id, p.id, 'llm', :inr, :usd, :fx, :units, 'tokens',"
+                "  e.content_item_id"
+                " FROM agent_executions e, api_providers p"
+                " WHERE e.id = :execution AND p.key = :provider"
             ),
             {
                 "org": call.org_id,

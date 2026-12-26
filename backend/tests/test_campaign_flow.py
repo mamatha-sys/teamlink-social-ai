@@ -1,7 +1,5 @@
-"""Brief to approved plan, through the API. The workflow is replaced by a loop that runs the
-same steps, so no Temporal server is needed. The real workflow is tested in Docker."""
+"""Brief to approved plan, through the API."""
 
-from datetime import timedelta
 from typing import Any
 
 import httpx
@@ -9,51 +7,9 @@ import psycopg
 import pytest
 
 from app.agents.runner import AgentFailed
-from app.campaigns import routes, steps
-from app.campaigns.steps import CampaignRef, today_in
+from app.campaigns import steps
 from tests.conftest import Tenant, add_member, sign_in
-
-BASE = "/api/v1/campaigns"
-
-
-@pytest.fixture(autouse=True)
-def workflow(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def run(ref: CampaignRef) -> None:
-        while (step := await steps.next_step(ref)) not in ("wait", "stop"):
-            try:
-                await getattr(steps, step)(ref)
-            except AgentFailed as exc:
-                await steps.record_failure(ref, exc.code)
-
-    monkeypatch.setattr(routes, "nudge_campaign", run)
-
-
-async def new_campaign(
-    client: httpx.AsyncClient, brief: str = "Promote our staffing service"
-) -> str:
-    kit = {"name": f"B {brief[:20]}", "languages": ["te", "en"], "banned_phrases": ["చౌక"]}
-    brand = (await client.post("/api/v1/brands", json=kit)).json()["id"]
-    made = await client.post(BASE, json={"brand_id": brand, "brief": brief})
-    assert made.status_code == 201, made.text
-    return f"{BASE}/{made.json()['id']}"
-
-
-def form(**changes: Any) -> dict[str, Any]:
-    start = today_in("Asia/Kolkata") + timedelta(days=1)
-    return {
-        "name": "January",
-        "offer": "staffing",
-        "audience": "HR managers",
-        "location": "Hyderabad",
-        "objective": "leads",
-        "languages": ["te", "en"],
-        "platforms": ["youtube", "instagram", "facebook"],
-        "start_date": start.isoformat(),
-        "duration_days": 14,
-        "posts_per_week": 3,
-        "post_time": "19:00",
-        "budget_inr": 2000,
-    } | changes
+from tests.flow import BASE, form, new_campaign, workflow  # noqa: F401
 
 
 async def test_brief_to_approved_plan(
@@ -83,7 +39,7 @@ async def test_brief_to_approved_plan(
     items = admin.execute(
         "SELECT status, risk_tier FROM content_items WHERE org_id = %s", [tenant.org_id]
     ).fetchall()
-    assert items == [("idea", "standard")] * 5
+    assert items == [("awaiting_approval", "standard")] * 5
     jobs = admin.execute(
         "SELECT count(*) FROM publishing_jobs WHERE org_id = %s", [tenant.org_id]
     ).fetchone()

@@ -11,6 +11,7 @@ import { useLoaded } from "@/lib/use-loaded";
 
 import { BriefForm } from "./brief-form";
 import { PlanView } from "./plan-view";
+import { PostsView } from "./posts-view";
 
 const t = m.campaigns;
 const isWorking = (c: Campaign) => c.status in t.working && !c.error_code;
@@ -143,7 +144,9 @@ function CampaignView({ id }: { id: string }) {
       {status === "brief_review" && canCreate && (
         <BriefForm campaign={campaign} onDone={() => void reload()} />
       )}
-      {status === "active" && <p className="notice good">{t.approved}</p>}
+      {status === "active" && (
+        <PostsView campaign={campaign} onRetry={() => act("retry")} onChanged={reload} />
+      )}
       {status === "cancelled" && <p className="notice">{t.cancelled}</p>}
       {plan && status !== "planning" && (
         <PlanView campaign={campaign} plan={plan} onChanged={reload} />

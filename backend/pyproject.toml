@@ -15,6 +15,7 @@ dependencies = [
   "redis>=8.2,<9",
   "temporalio>=1.38,<2",
   "anthropic>=2.25,<3",
+  "httpx2>=2.18,<3",
 ]
 
 [dependency-groups]

@@ -2,6 +2,8 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
+    /** What is wrong with an edited post, one sentence each. */
+    readonly problems: string[] = [],
   ) {
     super(code);
   }
@@ -52,6 +54,9 @@ export async function api<T = void>(method: string, path: string, body?: unknown
     .json()
     .then((data: { detail?: unknown }) => data.detail)
     .catch(() => undefined);
+  if (typeof detail === "object" && detail && "problems" in detail) {
+    throw new ApiError(response.status, "content_rules", detail.problems as string[]);
+  }
   const fallback =
     response.status >= 500 ? "unavailable" : response.status === 422 ? "invalid_form" : "unknown";
   throw new ApiError(response.status, typeof detail === "string" ? detail : fallback);
@@ -163,3 +168,74 @@ export type Campaign = CampaignSummary & {
 };
 
 export type Estimate = { posts: number; max_posts: number; low_inr: number; high_inr: number };
+
+export type PostSummary = {
+  id: string;
+  campaign_id: string;
+  campaign: string;
+  brand: string;
+  title: string;
+  format: string;
+  language: string;
+  status: string;
+  error_code: string | null;
+  risk_tier: string;
+  planned_date: string;
+  post_time: string;
+  platforms: string[];
+  score: number | null;
+  open_flags: number;
+};
+
+export type Scene = { seconds: number; voiceover: string; on_screen_text: string; visual: string };
+export type Slide = { heading: string; text: string; visual: string };
+export type PlatformText = {
+  platform: string;
+  title: string;
+  caption: string;
+  hashtags: string[];
+  tags: string[];
+};
+export type PostContent = { scenes: Scene[]; slides: Slide[]; posts: PlatformText[] };
+export type Flag = {
+  id: string;
+  kind: string;
+  quote: string;
+  reason: string;
+  confirmed_by: string | null;
+};
+
+export type Post = PostSummary & {
+  angle: string;
+  script_id: string | null;
+  is_mock: boolean;
+  content:
+    | (PostContent & { claims: { quote: string; kind: string; source_quote: string }[] })
+    | null;
+  platform_posts: {
+    platform: string;
+    title: string | null;
+    text: string;
+    tags: string[];
+    ai_generated: boolean;
+  }[];
+  report: {
+    score: number;
+    pass_score: number;
+    passed: boolean;
+    is_mock: boolean;
+    scores: Record<string, number>;
+    problems: { where: string; what: string; fix: string }[];
+  } | null;
+  flags: Flag[];
+  versions: {
+    version: number;
+    author: string;
+    is_mock: boolean;
+    created_at: string;
+    score: number | null;
+  }[];
+  decisions: { decision: string; by: string; at: string; comments: string | null }[];
+  cost_inr: number;
+  needs_second_person: boolean;
+};

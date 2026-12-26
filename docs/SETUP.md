@@ -33,7 +33,7 @@ Password చూడటం మిస్ అయితే: folder లో `.env` file
 
 ## 5. నిజమైన Claude ని ON చేయడం (ఎప్పుడైనా)
 
-Key లేకుండా strategy, calendar నమూనా text తో వస్తాయి. నిజమైన plan కావాలంటే:
+Key లేకుండా strategy, calendar, posts నమూనా text తో వస్తాయి. నిజమైన plan కావాలంటే:
 
 1. <https://platform.claude.com> లో account తెరిచి, **Billing** లో credit వేయండి. అక్కడ నెలవారీ spend limit కూడా పెట్టండి.
 2. **API keys** → **Create key**. Key ని copy చేయండి. దాన్ని chat లో ఎక్కడా paste చేయకండి.
@@ -41,6 +41,16 @@ Key లేకుండా strategy, calendar నమూనా text తో వస�
 4. `ANTHROPIC_API_KEY=` పక్కన key paste చేయండి. `LLM_PROVIDER=mock` ని `LLM_PROVIDER=anthropic` గా మార్చి save చేయండి.
    ఈ lines కనిపించకపోతే file చివర రెండూ చేర్చండి.
 5. `start.bat` run చేయండి. పైన పసుపు banner లో "Writing AI" ఇక కనిపించకూడదు.
+
+## 6. Checking AI (Gemini) ని ON చేయడం (ఎప్పుడైనా)
+
+Claude రాసినదాన్ని వేరే company AI (Gemini) check చేస్తుంది. ముందు పైన 5 చేయండి, తర్వాత:
+
+1. <https://aistudio.google.com> లో sign in చేసి, **Get API key** → **Create API key**. Billing ON చేయండి.
+   Free key వాడితే Google ఆ text ని తన products మెరుగుపరచడానికి వాడుకోవచ్చు.
+2. `.env` లో `GEMINI_API_KEY=` పక్కన key paste చేసి, `REVIEW_LLM_PROVIDER=mock` ని
+   `REVIEW_LLM_PROVIDER=gemini` గా మార్చి save చేయండి. ఈ lines లేకపోతే file చివర చేర్చండి.
+3. `start.bat` run చేయండి. Banner లో "Reviewing AI" ఇక కనిపించకూడదు.
 
 ## చేయకూడనివి
 

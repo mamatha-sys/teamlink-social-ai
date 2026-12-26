@@ -19,7 +19,7 @@ from app.campaigns.rules import platforms_for, schedule, sensitive_topics
 from app.core.db import transaction
 
 DEFAULT_DAYS = 30
-Step = Literal["read_brief", "write_plan", "wait", "stop"]
+Step = Literal["read_brief", "write_plan", "make_posts", "wait", "stop"]
 WORKING: dict[str, Step] = {"reading_brief": "read_brief", "planning": "write_plan"}
 
 
@@ -70,6 +70,30 @@ async def next_step(ref: CampaignRef) -> Step:
         if row.status in ("brief_review", "plan_review"):
             await _set_run_status(conn, ref.campaign, "waiting_approval")
             return "wait"
+        if row.status == "active":
+            await conn.execute(
+                text("UPDATE campaigns SET error_code = NULL WHERE id = :c AND error_code <> ''"),
+                {"c": ref.campaign},
+            )
+            # Unfinished posts without an error are work; the rest waits for a person.
+            work, waiting = (
+                await conn.execute(
+                    text(
+                        "SELECT count(*) FILTER (WHERE error_code IS NULL"
+                        "  AND status IN ('idea','scripting','qc')),"
+                        " count(*) FILTER (WHERE status IN"
+                        "  ('idea','scripting','qc','awaiting_approval'))"
+                        " FROM content_items WHERE campaign_id = :c AND deleted_at IS NULL"
+                    ),
+                    {"c": ref.campaign},
+                )
+            ).one()
+            if work:
+                await _set_run_status(conn, ref.campaign, "running")
+                return "make_posts"
+            if waiting:
+                await _set_run_status(conn, ref.campaign, "waiting_approval")
+                return "wait"
         ended = "cancelled" if row.status == "cancelled" else "succeeded"
         await _set_run_status(conn, ref.campaign, ended)
         return "stop"
@@ -80,7 +104,7 @@ async def record_failure(ref: CampaignRef, code: str) -> None:
         await conn.execute(
             text(
                 "UPDATE campaigns SET error_code = :code"
-                " WHERE id = :id AND status IN ('reading_brief','planning')"
+                " WHERE id = :id AND status IN ('reading_brief','planning','active')"
             ),
             {"code": code[:60], "id": ref.campaign},
         )

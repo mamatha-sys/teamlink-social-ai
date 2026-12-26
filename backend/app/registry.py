@@ -8,11 +8,12 @@ from app.platforms.base import SocialPlatformAdapter
 from app.platforms.mock import MockPlatform
 from app.providers.anthropic import AnthropicLLM
 from app.providers.base import ImageProvider, LLMProvider, StockProvider, TTSProvider
+from app.providers.gemini import GeminiLLM
 from app.providers.mock import MockImage, MockLLM, MockStock, MockTTS
 
 FACTORIES: dict[str, dict[str, Callable[[], object]]] = {
     "llm": {"mock": MockLLM, "anthropic": AnthropicLLM},
-    "review_llm": {"mock": MockLLM},
+    "review_llm": {"mock": MockLLM, "gemini": GeminiLLM},
     "image": {"mock": MockImage},
     "tts": {"mock": MockTTS},
     "stock": {"mock": MockStock},
@@ -45,6 +46,8 @@ def check_configuration(settings: Settings | None = None) -> None:
     s = settings or get_settings()
     if s.llm_provider == "anthropic" and not s.anthropic_api_key.get_secret_value():
         raise RuntimeError("LLM_PROVIDER=anthropic needs ANTHROPIC_API_KEY")
+    if s.review_llm_provider == "gemini" and not s.gemini_api_key.get_secret_value():
+        raise RuntimeError("REVIEW_LLM_PROVIDER=gemini needs GEMINI_API_KEY")
 
 
 def _build(slot: str) -> object:

@@ -131,3 +131,66 @@ uses it yet. When topic comparison is built, this has to be solved first.
 
 The programs do not start by themselves after a restart of the computer. Scheduled posts (M5) will
 go out only while the computer is on and the app is running.
+
+## M2: Scripts, captions, checks and approval (26 Dec 2026)
+
+**What a person approves in M2 is the words.** The picture or video does not exist yet. The database
+marks this approval as "words", and refuses to publish with it. When M3 and M4 add the media, the
+content changes, so the finished post needs a new approval.
+
+**Every version of the words is kept and never changed.** An edit or a rewrite is a new version. It
+cancels an earlier approval, also when only the voice-over or the text on a picture changed.
+
+**One call writes, one call checks.** Writing (A05) and search titles, tags and hashtags (A09) are one
+Claude call. Brand (A14), policy (A16) and quality (A17) are one Gemini call. Platform limits (A10) and
+the policy word lists are code and cost nothing. Separate calls would cost more for the same text.
+
+**Code decides, not the reviewing model.** The model gives points and exact quotes. Code adds the points
+and applies this order:
+
+1. A policy finding always goes to a person. It is never rewritten automatically.
+2. A statement without proof sends the post back to the writer.
+3. 85 or more passes. 60 to 84 goes back to the writer, at most twice. Below 60 goes to a person.
+
+**Proof is checked by code.** The writer must quote the words in the brief or brand kit that prove a
+statement. If those words are not there, the statement is red. A person must confirm every red point,
+one by one, before Approve works. The database refuses the approval too.
+
+**The policy word lists are deliberately broad** ("best", "100%", "discount" in health care). A harmless
+match costs one click. The lists are in `backend/app/posts/policy.py`. They are not legal advice.
+
+**A person's own words are checked but never rewritten by AI.**
+
+**Sensitive posts need a second person** if the approver started the campaign or wrote a version. If
+the organisation has only one person who can approve, that person may, and the audit log records it.
+
+**Phone numbers and web addresses in a post must match the brand kit exactly.**
+
+### Checked in official sources
+
+| Topic | Result |
+|---|---|
+| Gemini model | `gemini-3.8-flash` instead of the plan's 3.5 Flash. $0.75 / $3.75 per million tokens until 31 Dec 2026, then $1.50 / $7.50. The app counts the 2027 price from the start |
+| Gemini API | `generateContent`, which Google still supports. The newer Interactions API stores requests by default |
+| Gemini answer length | Users report answers above the requested limit, so twice the limit is reserved from the budget |
+| YouTube | Title 100 characters, description 5,000, tags 500 in total, no < or > |
+| Instagram | Caption 2,200 characters. Meta's API page still says 30 hashtags, but Instagram allows 5 since December 2025, so the app uses 5 on every platform |
+
+### Where the tables differ from Section 15
+
+| Difference | Reason |
+|---|---|
+| `scripts` holds the captions too, and is unique per post and version | A post has one language, and its words are written together |
+| `qc_reports` and `content_flags` added | The plan's Section 21 asks for the report. Flags record who confirmed each red point |
+| Hashtags stay inside the script; no `hashtags` tables | Nothing in the MVP searches by hashtag |
+| `content_variants` can exist without a social account | Accounts are connected in M5. Publishing still requires one |
+| Platform limits are code, no `platform_capabilities` table | Three platforms with fixed limits |
+
+### Known limits
+
+- Claude and Gemini were tested only against pretend servers. The quality of real Telugu text and of
+  the checks is unknown until keys exist.
+- The length of the voice-over is estimated from the number of letters. M4 will measure it.
+- A new flag confirmed in one version stays confirmed in the next only if the words are identical.
+- There are no email or phone notifications. The number beside "Approvals" shows what is waiting, and
+  is updated when a page is opened.

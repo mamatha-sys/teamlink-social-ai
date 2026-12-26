@@ -65,13 +65,14 @@ async def make_post(t: Tenant) -> Post:
     return Post(brand, campaign, account, item, variant)
 
 
-async def request_approval(t: Tenant, p: Post) -> UUID:
+async def request_approval(t: Tenant, p: Post, covers: str = "post") -> UUID:
     async with transaction(org_id=t.org_id) as c:
         return await one(
             c,
             "INSERT INTO approval_requests"
-            " (org_id, content_item_id, content_variant_id, risk_tier, requested_by)"
-            " VALUES (:o, :i, :v, 'standard', :u) RETURNING id",
+            " (org_id, content_item_id, content_variant_id, risk_tier, requested_by, covers)"
+            " VALUES (:o, :i, :v, 'standard', :u, :c) RETURNING id",
+            c=covers,
             o=t.org_id,
             i=p.item_id,
             v=p.variant_id,
