@@ -1,13 +1,9 @@
-# Starts Teamlink Social AI on this computer. The first run also creates .env.
-$ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $PSScriptRoot
-Set-Location $root
-
-function Stop-WithMessage([string]$text) {
-    Write-Host ''
-    Write-Host $text -ForegroundColor Red
-    exit 1
-}
+# Starts Teamlink Social AI on this computer, without Docker. The first run downloads the
+# programs it needs into .local and creates .env. Nothing is installed in Windows itself.
+param([string]$OwnerEmail)
+. (Join-Path $PSScriptRoot 'local.ps1')
+$ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 function New-Secret([int]$bytes) {
     $buffer = New-Object byte[] $bytes
@@ -16,56 +12,203 @@ function New-Secret([int]$bytes) {
     return -join ($buffer | ForEach-Object { $_.ToString('x2') })
 }
 
-function Test-Docker([string[]]$arguments) {
-    # Windows PowerShell turns error output of a program into an exception, so allow it here.
-    $ErrorActionPreference = 'Continue'
-    & docker @arguments *> $null
-    return $LASTEXITCODE -eq 0
+function Save-Download([string]$url, [string]$path, [string]$sha256) {
+    if ((Test-Path $path) -and (Get-FileHash $path).Hash -eq $sha256) { return }
+    try { Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $path }
+    catch { Stop-WithMessage "Could not download $url. Check the internet connection, then run start.bat again. ($_)" }
+    if ((Get-FileHash $path).Hash -ne $sha256) {
+        Remove-Item $path
+        Stop-WithMessage "The file from $url is not the expected one, so it was deleted. Send this message to Claude."
+    }
 }
 
-if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
-    Stop-WithMessage 'Docker is not installed. Install Docker Desktop first (docs/SETUP.md, step 1).'
-}
-if (-not (Test-Docker @('info'))) {
-    Stop-WithMessage 'Docker is not running. Open Docker Desktop, wait for "Engine running", then try again.'
+function Get-FolderHash([string]$folder, [string[]]$skip) {
+    $files = Get-ChildItem $folder | Where-Object { $skip -notcontains $_.Name } |
+        ForEach-Object { if ($_.PSIsContainer) { Get-ChildItem -LiteralPath $_.FullName -Recurse -File } else { $_ } }
+    return -join ($files | Sort-Object FullName | ForEach-Object { (Get-FileHash -LiteralPath $_.FullName).Hash.Substring(0, 16) })
 }
 
+function Test-Stamp([string]$name, [string]$value) {
+    $file = Join-Path $local "$name.stamp"
+    return (Test-Path $file) -and ([System.IO.File]::ReadAllText($file) -eq $value)
+}
+
+function Set-Stamp([string]$name, [string]$value) {
+    [System.IO.File]::WriteAllText((Join-Path $local "$name.stamp"), $value)
+}
+
+function Test-Port([int]$port) {
+    $client = New-Object System.Net.Sockets.TcpClient
+    try { $client.Connect('127.0.0.1', $port); return $true } catch { return $false } finally { $client.Dispose() }
+}
+
+function Test-Url([string]$url) {
+    try { return (Invoke-WebRequest -UseBasicParsing -Uri $url -TimeoutSec 5).StatusCode -eq 200 } catch { return $false }
+}
+
+function Start-Part([string]$name, [string]$program, [string[]]$arguments, [string]$folder, [scriptblock]$ready) {
+    Write-Host "  $name"
+    $options = @{
+        FilePath               = (Get-Command $program -CommandType Application | Select-Object -First 1).Source
+        ArgumentList           = $arguments | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }
+        WorkingDirectory       = $folder
+        RedirectStandardOutput = Join-Path $logs "$name.out.log"
+        RedirectStandardError  = Join-Path $logs "$name.err.log"
+        PassThru               = $true
+    }
+    if ($env:OS -eq 'Windows_NT') { $options.WindowStyle = 'Hidden' }
+    $process = Start-Process @options
+    $null = $process.Handle  # keeps the exit code readable
+    $limit = (Get-Date).AddSeconds(90)
+    while (-not (& $ready)) {
+        $failed = $process.HasExited -and $process.ExitCode -ne 0
+        if ($failed -or (Get-Date) -gt $limit) {
+            Get-ChildItem $logs -Filter "$name.*" | ForEach-Object { Get-Content $_.FullName -Tail 30 } | Out-Host
+            Stop-App
+            Stop-WithMessage "$name did not start. Copy the text above and send it to Claude."
+        }
+        Start-Sleep -Milliseconds 500
+    }
+}
+
+# 1. Settings
 $envFile = Join-Path $root '.env'
 $password = $null
 if (-not (Test-Path $envFile)) {
-    if (Test-Docker @('volume', 'inspect', 'teamlink-social_postgres')) {
+    if (Test-Path $pgData) {
         Stop-WithMessage 'A database from an earlier run exists, but its .env file is missing. Put the old .env back in this folder. Do not delete anything; ask Claude if you cannot find it.'
     }
-    do {
-        $email = (Read-Host 'Your email address (you will sign in with it)').Trim()
-    } until ($email -match '^[^@\s''"$#]+@[^@\s''"$#]+\.[^@\s''"$#]+$')
+    $valid = '^[^@\s''"$#]+@[^@\s''"$#]+\.[^@\s''"$#]+$'
+    while ($OwnerEmail -notmatch $valid) {
+        $OwnerEmail = (Read-Host 'Your email address (you will sign in with it)').Trim()
+    }
     $password = New-Secret 10
     $values = @{
         DB_ADMIN_PASSWORD = New-Secret 24
         DB_APP_PASSWORD   = New-Secret 24
         JWT_SECRET        = New-Secret 48
-        OWNER_EMAIL       = $email
+        OWNER_EMAIL       = $OwnerEmail
         OWNER_PASSWORD    = $password
     }
     $lines = Get-Content (Join-Path $root '.env.example') | ForEach-Object {
         $name = ($_ -split '=', 2)[0]
         if ($values.ContainsKey($name)) { "$name=$($values[$name])" } else { $_ }
     }
-    # Plain UTF-8 without a byte order mark, which Docker Compose needs.
+    # Plain UTF-8 without a byte order mark.
     [System.IO.File]::WriteAllText($envFile, ($lines -join "`n") + "`n")
 }
-
-Write-Host 'Starting. The first run downloads about 2 GB and can take 10 to 20 minutes.'
-& docker compose up --build --detach --wait web worker
-if ($LASTEXITCODE -ne 0) {
-    & docker compose ps --all
-    Stop-WithMessage 'Something did not start. Copy the text above and send it to Claude.'
+foreach ($line in [System.IO.File]::ReadAllLines($envFile)) {
+    if ($line -match '^\s*([A-Z][A-Z0-9_]*)\s*=\s*(.*?)\s*$') {
+        [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2])
+    }
 }
+$env:DB_HOST = '127.0.0.1'
+$env:DB_PORT = $ports.database
+$env:REDIS_URL = "redis://127.0.0.1:$($ports.redis)/0"
+$env:TEMPORAL_ADDRESS = "127.0.0.1:$($ports.temporal)"
+$env:API_INTERNAL_URL = "http://127.0.0.1:$($ports.api)"
+$env:PYTHONUTF8 = '1'
+$env:PYTHONUNBUFFERED = '1'
+$env:NEXT_TELEMETRY_DISABLED = '1'
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+
+# 2. Stop an earlier run, then check that no other program uses our ports
+$null = New-Item -ItemType Directory -Force $local, $logs
+Stop-App
+foreach ($name in $ports.Keys) {
+    if (Test-Port $ports[$name]) {
+        Stop-WithMessage "Port $($ports[$name]) ($name) is used by another program on this computer. Send this message to Claude."
+    }
+}
+
+# 3. Programs
+$lock = Join-Path $PSScriptRoot 'windows-tools.lock'
+$lockHash = (Get-FileHash $lock).Hash
+if (-not (Test-Stamp 'tools' $lockHash)) {
+    Write-Host 'Downloading programs (about 170 MB)...'
+    $micromamba = Join-Path $local 'micromamba.exe'
+    Save-Download 'https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-1/micromamba-win-64.exe' $micromamba '6435d25936a58e4c23c83429f5e9d925405929725a10107aa2c6b38527eadb79'
+    if (Test-Path $tools) { Remove-Item $tools -Recurse -Force }
+    $cache = Join-Path $local 'mamba'
+    Invoke-Tool 'Downloading programs' $micromamba @('create', '--yes', '--quiet', '--no-rc', '--root-prefix', $cache, '--prefix', $tools, '--file', $lock)
+    Remove-Item $cache -Recurse -Force
+    Set-Stamp 'tools' $lockHash
+}
+$garnet = Join-Path $local 'garnet-2.2.14'
+if (-not (Test-Path $garnet)) {
+    Write-Host 'Downloading Garnet (about 130 MB)...'
+    $package = Join-Path $local 'garnet.zip'
+    Save-Download 'https://api.nuget.org/v3-flatcontainer/garnet-server/2.2.14/garnet-server.2.2.14.nupkg' $package 'b887428c87074a0ab8c5646771b28c38d905fd679472aa19d37d4f8eb87127bc'
+    Expand-Archive $package "$garnet.new" -Force
+    Move-Item (Join-Path "$garnet.new" 'tools/net10.0/any') $garnet
+    Remove-Item "$garnet.new" -Recurse -Force
+    Remove-Item $package
+}
+
+# 4. The app itself. Each part is prepared again only when its files changed.
+$backend = Join-Path $root 'backend'
+$frontend = Join-Path $root 'frontend'
+$env:UV_PROJECT_ENVIRONMENT = Join-Path $local 'venv'
+$env:UV_CACHE_DIR = Join-Path $local 'uv-cache'
+$env:UV_PYTHON_DOWNLOADS = 'never'
+$python = Join-Path $local 'venv\Scripts\python.exe'
+$pythonHash = $lockHash + (Get-FileHash (Join-Path $backend 'uv.lock')).Hash
+if (-not (Test-Stamp 'python' $pythonHash)) {
+    Write-Host 'Preparing the server...'
+    Invoke-Tool 'Preparing the server' 'uv' @('sync', '--quiet', '--locked', '--no-dev', '--project', $backend, '--python', (Join-Path $tools 'python.exe'))
+    Set-Stamp 'python' $pythonHash
+}
+$webHash = $lockHash + $env:API_INTERNAL_URL + (Get-FolderHash $frontend @('node_modules', '.next', 'next-env.d.ts', 'tsconfig.tsbuildinfo'))
+$web = Join-Path $frontend '.next/standalone'
+if (-not (Test-Stamp 'web' $webHash)) {
+    Write-Host 'Building the web pages (a few minutes)...'
+    Push-Location $frontend
+    Invoke-Tool 'Downloading web packages' 'npm' @('ci', '--no-audit', '--no-fund', '--loglevel=error')
+    Invoke-Tool 'Building the web pages' 'npm' @('run', 'build')
+    Pop-Location
+    Copy-Item (Join-Path $frontend '.next/static') (Join-Path $web '.next/static') -Recurse
+    Set-Stamp 'web' $webHash
+}
+
+# 5. Database
+if (-not (Test-Path $pgData)) {
+    $new = "$pgData.new"
+    if (Test-Path $new) { Remove-Item $new -Recurse -Force }
+    $secret = Join-Path $local 'pw.tmp'
+    [System.IO.File]::WriteAllText($secret, $env:DB_ADMIN_PASSWORD)
+    try {
+        Invoke-Tool 'Creating the database' 'initdb' @('-D', $new, '-U', 'teamlink_admin', "--pwfile=$secret", '-A', 'scram-sha-256', '-E', 'UTF8', '--locale-provider=builtin', '--builtin-locale=C.UTF-8', '--locale=C')
+    } finally { Remove-Item $secret }
+    [System.IO.File]::AppendAllText((Join-Path $new 'postgresql.conf'), "`nlisten_addresses = '127.0.0.1'`nport = $($ports.database)`n")
+    Move-Item $new $pgData
+}
+
+Write-Host 'Starting...'
+$pg = @('-h', '127.0.0.1', '-p', "$($ports.database)", '-U', 'teamlink_admin')
+Start-Part 'database' 'pg_ctl' @('start', '-D', $pgData, '-l', (Join-Path $logs 'database.log'), '-w') $local { & pg_isready @pg -q; $LASTEXITCODE -eq 0 }
+$env:PGPASSWORD = $env:DB_ADMIN_PASSWORD
+$exists = & psql @pg -d postgres -tAc "SELECT 1 FROM pg_database WHERE datname = 'teamlink'"
+if ($exists -ne '1') { Invoke-Tool 'Creating the database' 'createdb' ($pg + 'teamlink') }
+Push-Location $backend
+Invoke-Tool 'Preparing the database' $python @('-m', 'app.setup_db')
+Pop-Location
+# Only the setup step may know these.
+Remove-Item Env:PGPASSWORD, Env:DB_ADMIN_PASSWORD, Env:OWNER_PASSWORD -ErrorAction SilentlyContinue
+
+# 6. Everything else
+Start-Part 'redis' 'dotnet' @((Join-Path $garnet 'GarnetServer.dll'), '--bind', '127.0.0.1', '--port', "$($ports.redis)", '--memory', '64m', '--page', '1m', '--index', '1m') $local { Test-Port $ports.redis }
+Start-Part 'temporal' 'temporal' @('server', 'start-dev', '--ip', '127.0.0.1', '--port', "$($ports.temporal)", '--ui-port', "$($ports.workflows)", '--log-level', 'warn', '--db-filename', (Join-Path $local 'temporal.db')) $local { (Test-Port $ports.temporal) -and (Test-Port $ports.workflows) }
+Start-Part 'api' $python @('-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', "$($ports.api)", '--loop', 'asyncio:SelectorEventLoop') $backend { Test-Url "http://127.0.0.1:$($ports.api)/health/ready" }
+Start-Part 'worker' $python @('-m', 'app.worker') $backend { Select-String -Quiet -Path (Join-Path $logs 'worker.err.log') -Pattern 'worker started' }
+$env:PORT = $ports.web
+$env:HOSTNAME = '127.0.0.1'
+$env:NODE_ENV = 'production'
+Start-Part 'web' 'node' @((Join-Path $web 'server.js')) $web { Test-Url "http://127.0.0.1:$($ports.web)/login" }
 
 Write-Host ''
 Write-Host 'Ready: http://localhost:3100' -ForegroundColor Green
 if ($password) {
-    Write-Host "Email:    $email"
+    Write-Host "Email:    $OwnerEmail"
     Write-Host "Password: $password"
     Write-Host 'Sign in, then change this password with "Change password" at the top.'
 }

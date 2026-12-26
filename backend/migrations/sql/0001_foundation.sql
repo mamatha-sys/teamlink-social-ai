@@ -2,7 +2,13 @@
 -- Additions and omissions compared with the plan are listed in docs/DECISIONS.md.
 -- Needs PostgreSQL 18 (uuidv7 is built in).
 
-CREATE EXTENSION IF NOT EXISTS vector;
+-- pgvector is for comparing topics in a later phase. No table uses it yet, and there is no
+-- ready-made build of it for PostgreSQL 18 on Windows, so its absence is not an error.
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_available_extensions WHERE name = 'vector') THEN
+    CREATE EXTENSION IF NOT EXISTS vector;
+  END IF;
+END $$;
 
 CREATE FUNCTION set_updated_at() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN

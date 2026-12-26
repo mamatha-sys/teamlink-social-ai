@@ -115,3 +115,19 @@ the newer ones have the same price. Both names are settings.
   (M6).
 - Publishing to Instagram and Facebook needs a public link to the image or video. While the app runs
   on Vasu's computer, the file storage must provide that link (M3 and M5).
+
+## Running without Docker (26 Dec 2026)
+
+Vasu asked to run the app without Docker Desktop. `start.bat` now runs every part directly in
+Windows. It downloads fixed versions with checksums into `.local` and installs nothing in Windows
+itself. `docker-compose.yml` stays for the server and for automatic checks.
+
+**Garnet replaces Redis on this computer** (Vasu's choice). Redis has no official Windows version.
+Garnet is Microsoft's free server that understands the same commands, so the code is the same. The
+server will use Redis.
+
+**pgvector is optional.** There is no ready-made build of it for PostgreSQL 18 on Windows. No table
+uses it yet. When topic comparison is built, this has to be solved first.
+
+The programs do not start by themselves after a restart of the computer. Scheduled posts (M5) will
+go out only while the computer is on and the app is running.

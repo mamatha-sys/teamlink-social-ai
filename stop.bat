@@ -1,4 +1,3 @@
 @echo off
-cd /d "%~dp0"
-docker compose stop
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\stop.ps1"
 pause

@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import sys
 
 from temporalio.client import Client
 from temporalio.worker import Worker
@@ -26,4 +27,5 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    # psycopg cannot use the default event loop of Windows.
+    asyncio.run(main(), loop_factory=asyncio.SelectorEventLoop if sys.platform == "win32" else None)
