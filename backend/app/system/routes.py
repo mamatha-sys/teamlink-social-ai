@@ -7,11 +7,11 @@ from uuid import uuid4
 from fastapi import APIRouter, Response
 from pydantic import BaseModel
 from sqlalchemy import text
-from temporalio.client import Client
 
 from app.core.config import get_settings
 from app.core.db import get_engine
 from app.core.redis import get_redis
+from app.core.temporal import get_temporal
 from app.identity.deps import User
 from app.registry import configured
 from app.workflows.system_check import SystemCheckWorkflow
@@ -44,7 +44,7 @@ async def _redis() -> None:
 
 async def _workflows() -> None:
     settings = get_settings()
-    client = await Client.connect(settings.temporal_address, namespace=settings.temporal_namespace)
+    client = await get_temporal()
     await client.execute_workflow(
         SystemCheckWorkflow.run,
         id=f"system-check-{uuid4()}",
@@ -76,6 +76,18 @@ async def ready(response: Response) -> dict[str, bool]:
     return {"database": database, "redis": redis}
 
 
+def _integrations() -> list[Integration]:
+    return [
+        Integration(key=key, adapter=name, is_mock=name == "mock")
+        for key, name in configured().items()
+    ]
+
+
+@router.get("/api/v1/system/integrations", tags=["system"])
+async def integrations(_: User) -> list[Integration]:
+    return _integrations()
+
+
 @router.get("/api/v1/system/status", tags=["system"])
 async def status(user: User) -> SystemStatus:
     checks: dict[str, Callable[[], Awaitable[None]]] = {
@@ -87,8 +99,5 @@ async def status(user: User) -> SystemStatus:
     return SystemStatus(
         environment=get_settings().app_env,
         checks=dict(zip(checks, results, strict=True)),
-        integrations=[
-            Integration(key=key, adapter=name, is_mock=name == "mock")
-            for key, name in configured().items()
-        ],
+        integrations=_integrations(),
     )

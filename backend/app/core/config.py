@@ -1,3 +1,4 @@
+from decimal import Decimal
 from functools import lru_cache
 from typing import Literal
 
@@ -36,6 +37,13 @@ class Settings(BaseSettings):
     image_provider: str = "mock"
     tts_provider: str = "mock"
     stock_provider: str = "mock"
+    anthropic_api_key: SecretStr = SecretStr("")
+    llm_model_strong: str = "claude-sonnet-5-6"
+    llm_model_escalation: str = "claude-opus-5-6"
+    # Used to turn dollar prices into rupees. Kept a little above the market rate, so the
+    # caps are reached early rather than late.
+    usd_inr: Decimal = Field(default=Decimal(95), gt=0)
+
     youtube_adapter: str = "mock"
     instagram_adapter: str = "mock"
     facebook_adapter: str = "mock"

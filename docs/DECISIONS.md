@@ -12,7 +12,8 @@ Newest milestone last. "Plan" means docs/product-plan.md.
 - Claude writes and Gemini reviews. The pass score is 85.
 - Claims without a source are shown in red. Each one must be confirmed before Approve works.
 - Notifications appear inside the app only.
-- Hosting is DigitalOcean Bangalore, from M5.
+- The app runs on Vasu's computer until the project is complete, then moves to a server
+  (26 Dec 2026). This replaces hosting from M5. DigitalOcean Bangalore is still the choice then.
 
 Still open: legal company name and domain; who signs in and who checks the Telugu; the first
 brand and its logo and colours.
@@ -62,9 +63,55 @@ while any mock is in use. A misspelt adapter name stops the app from starting.
 
 ### Known limits, to be handled later
 
-- Cost caps are stored but not enforced yet (M1).
 - Encryption of platform tokens is not written, because no tokens exist yet (M5).
 - The per-address sign-in limit counts everyone as one address, because the API sees only the web
   server. The per-email limit works. Fix before going online (M5).
 - There is no "forgot password" page and no way to add team members in the app yet.
 - There is no automatic backup of the database on your computer.
+
+## M1: Brand kit, campaign wizard, strategy and calendar
+
+**The database says what comes next; Temporal does it.** The workflow receives only "something
+changed", then reads the campaign's status. A crash, restart or repeated click therefore cannot skip
+a person's decision or repeat finished work.
+
+**Spending caps are checked before each paid call.** The most a call can cost is reserved first, and
+the database refuses the call if that could pass the campaign cap or the monthly cap. Calls running
+at the same moment are counted together. If a connection breaks and the real cost is unknown, the
+full reserved amount is counted, so the app's total can be higher than the provider's bill, not lower.
+
+**One dollar is counted as ₹95.** The market rate on 24 Dec 2026 was about ₹92.9. The higher figure
+makes the caps act early. Taxes on the provider's bill are not included.
+
+**Code decides dates, platforms and risk. The model writes only words.** YouTube gets videos only. If
+code or the model finds a health, finance, legal or political topic, the campaign becomes sensitive,
+and a person cannot change that back in the form.
+
+**A model's answer is checked by code.** After three rejected answers a stronger model gets one try.
+Then a person is told. A refusal is never sent again in other words.
+
+**Models:** Claude Sonnet 5.6, with Claude Opus 5.6 for the last try. The plan names the 5.5 models;
+the newer ones have the same price. Both names are settings.
+
+**Approving a plan does not approve its posts.** Each post still needs its own approval.
+
+### Where the tables differ from Section 15
+
+| Difference | Reason |
+|---|---|
+| Added `campaign_plans` | Keeps every version of the strategy and who decided on it |
+| `content_items` points to an idea, not to a calendar row | One video can go to three platforms, which is three calendar rows |
+| Campaign statuses renamed: "reading brief", "check brief", "planning", "check plan" | "Researching" belongs to agents A02 and A03, which are not in the MVP |
+| No `embedding` on ideas yet | Repeated topics are compared as text. Similar ones are not detected |
+
+### Known limits
+
+- The Claude connection was tested only against a pretend server, because there is no key yet. The
+  quality of real Telugu plans is unknown until then.
+- The brand logo cannot be uploaded until file storage arrives in M3.
+- Production cost estimates come from Section 19 of the plan. M3 and M4 will replace them with
+  measured costs.
+- Caps can be lowered per campaign on screen. Raising the ₹3,000 and ₹10,000 limits has no screen yet
+  (M6).
+- Publishing to Instagram and Facebook needs a public link to the image or video. While the app runs
+  on Vasu's computer, the file storage must provide that link (M3 and M5).

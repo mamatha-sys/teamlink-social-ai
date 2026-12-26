@@ -5,6 +5,8 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
+from app.brands.routes import router as brands_router
+from app.campaigns.routes import router as campaigns_router
 from app.core.config import get_settings
 from app.core.db import get_engine
 from app.core.redis import get_redis
@@ -40,3 +42,5 @@ async def invalid_request(_: Request, error: RequestValidationError) -> JSONResp
 
 app.include_router(system_router)
 app.include_router(auth_router)
+app.include_router(brands_router)
+app.include_router(campaigns_router)

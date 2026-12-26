@@ -6,11 +6,12 @@ from typing import cast
 from app.core.config import Settings, get_settings
 from app.platforms.base import SocialPlatformAdapter
 from app.platforms.mock import MockPlatform
+from app.providers.anthropic import AnthropicLLM
 from app.providers.base import ImageProvider, LLMProvider, StockProvider, TTSProvider
 from app.providers.mock import MockImage, MockLLM, MockStock, MockTTS
 
 FACTORIES: dict[str, dict[str, Callable[[], object]]] = {
-    "llm": {"mock": MockLLM},
+    "llm": {"mock": MockLLM, "anthropic": AnthropicLLM},
     "review_llm": {"mock": MockLLM},
     "image": {"mock": MockImage},
     "tts": {"mock": MockTTS},
@@ -41,6 +42,9 @@ def check_configuration(settings: Settings | None = None) -> None:
         if name not in FACTORIES[slot]:
             known = ", ".join(sorted(FACTORIES[slot]))
             raise RuntimeError(f"Unknown {slot} adapter '{name}'. Available: {known}")
+    s = settings or get_settings()
+    if s.llm_provider == "anthropic" and not s.anthropic_api_key.get_secret_value():
+        raise RuntimeError("LLM_PROVIDER=anthropic needs ANTHROPIC_API_KEY")
 
 
 def _build(slot: str) -> object:

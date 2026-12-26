@@ -1,0 +1,184 @@
+"use client";
+
+import { useParams, useRouter } from "next/navigation";
+import { type FormEvent, useState } from "react";
+
+import { Checks, LANGUAGES, lines, str, TextArea, TextField } from "@/components/fields";
+import { ErrorText, Shell, useCan, useFailure } from "@/components/shell";
+import { api, type Brand, type BrandKit } from "@/lib/api";
+import { m } from "@/lib/messages";
+import { useLoaded } from "@/lib/use-loaded";
+
+const EMPTY: BrandKit = {
+  name: "",
+  industry: "",
+  city: "",
+  languages: ["te", "en"],
+  is_sensitive: false,
+  description: "",
+  audience: "",
+  tone: "",
+  call_to_action: "",
+  website: "",
+  phone: "",
+  colours: [],
+  do: [],
+  dont: [],
+  banned_phrases: [],
+};
+
+function KitForm({ brand }: { brand: Brand | null }) {
+  const router = useRouter();
+  const failure = useFailure();
+  const canEdit = useCan("brand.edit");
+  const [version, setVersion] = useState(brand?.version);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const kit = brand?.kit ?? EMPTY;
+  const t = m.brands;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const body: BrandKit = {
+      name: str(form, "name"),
+      industry: str(form, "industry"),
+      city: str(form, "city"),
+      languages: form.getAll("languages").map(String),
+      is_sensitive: form.has("is_sensitive"),
+      description: str(form, "description"),
+      audience: str(form, "audience"),
+      tone: str(form, "tone"),
+      call_to_action: str(form, "call_to_action"),
+      website: str(form, "website"),
+      phone: str(form, "phone"),
+      colours: lines(form, "colours"),
+      do: lines(form, "do"),
+      dont: lines(form, "dont"),
+      banned_phrases: lines(form, "banned_phrases"),
+    };
+    setBusy(true);
+    setSaved(false);
+    setError("");
+    try {
+      if (brand) {
+        const result = await api<Brand>("PUT", `/brands/${brand.id}`, body);
+        setVersion(result.version);
+        setSaved(true);
+      } else {
+        await api<Brand>("POST", "/brands", body);
+        router.push("/brands");
+      }
+    } catch (e) {
+      setError(failure(e));
+    }
+    setBusy(false);
+  }
+
+  return (
+    <form method="post" onSubmit={submit}>
+      <h1>{brand ? kit.name : t.newTitle}</h1>
+      {version && (
+        <p className="who">
+          {t.version} {version}
+        </p>
+      )}
+      <fieldset disabled={!canEdit} className="plain">
+        <div className="columns">
+          <section className="panel">
+            <h2>{t.basics}</h2>
+            <TextField label={t.name} name="name" defaultValue={kit.name} maxLength={120} required />
+            <TextField label={t.industry} name="industry" defaultValue={kit.industry} />
+            <TextField label={t.city} name="city" defaultValue={kit.city} />
+            <Checks
+              label={t.languages}
+              name="languages"
+              options={LANGUAGES}
+              chosen={kit.languages}
+            />
+            <TextArea
+              label={t.description}
+              name="description"
+              defaultValue={kit.description}
+              maxLength={2000}
+            />
+            <TextArea
+              label={t.audience}
+              name="audience"
+              defaultValue={kit.audience}
+              maxLength={1000}
+            />
+            <TextField label={t.website} name="website" defaultValue={kit.website} />
+            <TextField label={t.phone} name="phone" defaultValue={kit.phone} />
+            <label className="check">
+              <input type="checkbox" name="is_sensitive" defaultChecked={kit.is_sensitive} />
+              <span>
+                {t.sensitive}
+                <small>{t.sensitiveHint}</small>
+              </span>
+            </label>
+          </section>
+          <section className="panel">
+            <h2>{t.voice}</h2>
+            <TextArea
+              label={t.tone}
+              hint={t.toneHint}
+              name="tone"
+              defaultValue={kit.tone}
+              maxLength={500}
+            />
+            <TextField
+              label={t.callToAction}
+              hint={t.callToActionHint}
+              name="call_to_action"
+              defaultValue={kit.call_to_action}
+            />
+            <TextArea
+              label={t.do}
+              hint={m.common.onePerLine}
+              name="do"
+              defaultValue={kit.do.join("\n")}
+            />
+            <TextArea
+              label={t.dont}
+              hint={m.common.onePerLine}
+              name="dont"
+              defaultValue={kit.dont.join("\n")}
+            />
+            <TextArea
+              label={t.banned}
+              hint={m.common.onePerLine}
+              name="banned_phrases"
+              defaultValue={kit.banned_phrases.join("\n")}
+            />
+            <TextArea
+              label={t.colours}
+              hint={t.coloursHint}
+              name="colours"
+              defaultValue={kit.colours.join("\n")}
+            />
+          </section>
+        </div>
+        <ErrorText text={error} />
+        {saved && (
+          <p role="status" className="good">
+            {m.common.saved}
+          </p>
+        )}
+        {canEdit && <button disabled={busy}>{busy ? m.common.saving : m.common.save}</button>}
+      </fieldset>
+    </form>
+  );
+}
+
+function ExistingBrand({ id }: { id: string }) {
+  const { data, error } = useLoaded<Brand>(`/brands/${id}`);
+  if (error) return <ErrorText text={error} />;
+  return data ? <KitForm brand={data} /> : <p>{m.common.loading}</p>;
+}
+
+export default function BrandPage() {
+  const { id } = useParams<{ id: string }>();
+  return <Shell>{id === "new" ? <KitForm brand={null} /> : <ExistingBrand id={id} />}</Shell>;
+}

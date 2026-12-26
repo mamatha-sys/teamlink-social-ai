@@ -1,8 +1,39 @@
 """Interfaces for AI and media providers. Product code uses only these, never a vendor SDK."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any, Protocol
+from enum import StrEnum
+from typing import Any, Literal, Protocol
+
+
+class ErrorKind(StrEnum):
+    """Section 4.5. The kind decides whether a call is tried again."""
+
+    TRANSIENT = "TRANSIENT"
+    RATE_LIMIT = "RATE_LIMIT"
+    VALIDATION = "VALIDATION"
+    POLICY = "POLICY"
+    PERMANENT = "PERMANENT"
+
+
+class ProviderError(Exception):
+    def __init__(
+        self,
+        kind: ErrorKind,
+        message: str,
+        *,
+        cost_usd: Decimal | None = Decimal(0),
+        model: str | None = None,
+        units: dict[str, float] | None = None,
+        retry_after: float | None = None,
+    ) -> None:
+        super().__init__(message)
+        self.kind = kind
+        self.cost_usd = cost_usd  # None: the provider may have charged us, amount unknown
+        self.model = model
+        self.units = units or {}
+        self.retry_after = retry_after
 
 
 @dataclass(frozen=True)
@@ -20,6 +51,8 @@ class LLMRequest:
     prompt: str
     output_schema: dict[str, Any]  # JSON Schema; every call returns structured output
     max_output_tokens: int = 16_000
+    tier: Literal["strong", "escalation"] = "strong"
+    sample: Callable[[], dict[str, Any]] | None = None  # what the mock returns
 
 
 @dataclass(frozen=True)
@@ -62,6 +95,13 @@ class StockClip:
 
 
 class LLMProvider(Protocol):
+    key: str
+    is_mock: bool
+
+    def worst_case_cost_usd(self, request: LLMRequest) -> Decimal:
+        """The most this call can cost. Reserved against the budget before the call."""
+        ...
+
     async def complete(self, request: LLMRequest) -> LLMResult: ...
 
 

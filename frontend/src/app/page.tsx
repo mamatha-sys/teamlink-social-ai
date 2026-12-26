@@ -1,61 +1,53 @@
 "use client";
 
-import { useState } from "react";
+import Link from "next/link";
 
-import { Shell } from "@/components/shell";
-import type { SystemStatus } from "@/lib/api";
-import { m } from "@/lib/messages";
+import { ErrorText, Shell, useCan } from "@/components/shell";
+import type { CampaignSummary } from "@/lib/api";
+import { day } from "@/lib/format";
+import { errorText, m } from "@/lib/messages";
+import { useLoaded } from "@/lib/use-loaded";
 
-function StatusView({ status, recheck }: { status: SystemStatus; recheck: () => Promise<void> }) {
-  const [busy, setBusy] = useState(false);
-
-  async function check() {
-    setBusy(true);
-    await recheck();
-    setBusy(false);
-  }
-
+function Campaigns() {
+  const { data, error } = useLoaded<CampaignSummary[]>("/campaigns");
+  const canCreate = useCan("campaign.create");
   return (
     <>
-      <h1>{m.home.title}</h1>
-      <p>{m.home.intro}</p>
-      <div className="columns">
-        <section className="panel">
-          <h2>{m.home.services}</h2>
-          <ul className="rows">
-            {Object.entries(status.checks).map(([key, ok]) => (
-              <li key={key}>
-                <span>{m.checks[key] ?? key}</span>
-                <span className={ok ? "good" : "bad"}>
-                  {ok ? m.home.working : m.home.failing}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-        <section className="panel">
-          <h2>{m.home.connections}</h2>
-          <ul className="rows">
-            {status.integrations.map((i) => (
-              <li key={i.key}>
-                <span>{m.integrations[i.key] ?? i.key}</span>
-                {i.is_mock ? (
-                  <span className="tag-mock">{m.home.mock}</span>
-                ) : (
-                  <span className="good">{m.home.live}</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
+      <div className="title-row">
+        <h1>{m.campaigns.title}</h1>
+        {canCreate && (
+          <Link className="button" href="/campaigns/new">
+            {m.campaigns.add}
+          </Link>
+        )}
       </div>
-      <button onClick={check} disabled={busy}>
-        {busy ? m.home.checking : m.home.refresh}
-      </button>
+      <ErrorText text={error} />
+      {data?.length === 0 && <p>{m.campaigns.empty}</p>}
+      {data && data.length > 0 && (
+        <ul className="rows panel">
+          {data.map((c) => (
+            <li key={c.id}>
+              <span>
+                <Link href={`/campaigns/${c.id}`}>{c.name}</Link>
+                <small>
+                  {c.brand}, {day(c.start_date)} – {day(c.end_date)}
+                </small>
+              </span>
+              <span className={c.error_code ? "bad" : ""}>
+                {c.error_code ? errorText(c.error_code) : m.campaigns.statuses[c.status]}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }
 
 export default function HomePage() {
-  return <Shell>{(status, recheck) => <StatusView status={status} recheck={recheck} />}</Shell>;
+  return (
+    <Shell>
+      <Campaigns />
+    </Shell>
+  );
 }

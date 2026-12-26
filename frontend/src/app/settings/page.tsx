@@ -59,5 +59,9 @@ function PasswordForm() {
 }
 
 export default function SettingsPage() {
-  return <Shell>{() => <PasswordForm />}</Shell>;
+  return (
+    <Shell>
+      <PasswordForm />
+    </Shell>
+  );
 }

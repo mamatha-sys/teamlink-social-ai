@@ -52,6 +52,12 @@ def _solid_png(width: int, height: int) -> bytes:
 
 
 class MockLLM:
+    key = "mock"
+    is_mock = True
+
+    def worst_case_cost_usd(self, request: LLMRequest) -> Decimal:
+        return FREE
+
     async def complete(self, request: LLMRequest) -> LLMResult:
         return LLMResult(
             provider="mock",
@@ -59,7 +65,7 @@ class MockLLM:
             cost_usd=FREE,
             units={"input_tokens": 0, "output_tokens": 0},
             is_mock=True,
-            output=_example(request.output_schema),
+            output=request.sample() if request.sample else _example(request.output_schema),
         )
 
 

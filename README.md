@@ -7,7 +7,8 @@ approves every post before it goes out. Only official platform APIs are used.
 - Why it is built this way: [docs/DECISIONS.md](docs/DECISIONS.md)
 - What it will become: [docs/product-plan.md](docs/product-plan.md)
 
-Status: Milestone 0 (foundation). Every AI service and platform is a mock.
+Status: Milestone 1 (brand kit, campaign wizard, strategy, calendar). Every AI service and platform is a mock
+until its key is added. Claude can be switched on now.
 
 | Folder | What it holds |
 |---|---|

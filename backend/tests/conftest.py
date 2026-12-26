@@ -17,6 +17,8 @@ os.environ["DB_ADMIN_PASSWORD"] = os.environ.get("TEST_DB_PASSWORD", "test")
 os.environ["DB_APP_PASSWORD"] = "app-test-password"
 os.environ["REDIS_URL"] = os.environ.get("TEST_REDIS_URL", "redis://localhost:56379/15")
 os.environ["JWT_SECRET"] = secrets.token_urlsafe(48)
+os.environ["LLM_PROVIDER"] = "mock"
+os.environ["ANTHROPIC_API_KEY"] = "test-key"
 
 import httpx  # noqa: E402
 from alembic import command  # noqa: E402
