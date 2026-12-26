@@ -91,6 +91,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
       WHERE s.publishing_job_id = j.id) last ON true
     WHERE j.status = 'published' AND a.status = 'connected' AND a.deleted_at IS NULL
       AND coalesce(last.at, j.published_at) < now() - CASE
+        WHEN last.at IS NULL THEN interval '1 minute'
         WHEN j.published_at > now() - interval '48 hours' THEN interval '1 hour'
         WHEN j.published_at > now() - interval '30 days' THEN interval '1 day'
         ELSE interval '7 days' END

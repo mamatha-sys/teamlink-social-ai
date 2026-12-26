@@ -89,7 +89,10 @@ function Jobs() {
       ),
     },
     { title: t.coming, jobs: data.filter((j) => IN_MOTION.includes(j.status)) },
-    { title: t.done, jobs: data.filter((j) => j.status === "published" && !j.manual_step) },
+    {
+      title: t.done,
+      jobs: data.filter((j) => j.status === "published" && !j.manual_step).reverse(),
+    },
   ];
   return (
     <>

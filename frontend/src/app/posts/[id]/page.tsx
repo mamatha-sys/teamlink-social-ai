@@ -223,7 +223,7 @@ function History({ post }: { post: Post }) {
             <span>
               {t.version} {v.version}
               {v.score !== null && ` · ${v.score}/100`}
-              {v.is_mock && <span className="tag-mock"> {m.home.mock}</span>}
+              {v.is_mock && <> <span className="tag-mock">{m.home.mock}</span></>}
             </span>
             <span>
               {v.author}, {moment(v.created_at)}

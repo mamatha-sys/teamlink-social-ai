@@ -163,15 +163,17 @@ WHERE i.deleted_at IS NULL AND c.deleted_at IS NULL
 
 @router.get("")
 async def list_posts(
-    user: User, campaign_id: UUID | None = None, waiting: bool = False
+    user: User, campaign_id: UUID | None = None, todo: bool = False
 ) -> list[PostSummary]:
     sql = SUMMARY
     if campaign_id:
         sql += " AND i.campaign_id = :c ORDER BY k.planned_date, i.id LIMIT 200"
     else:
         # Waiting first, then the ones that need the most care, then the earliest.
-        if waiting:
-            sql += " AND i.status = 'awaiting_approval'"
+        if todo:
+            sql += (
+                " AND (i.status IN ('awaiting_approval', 'approved') OR i.error_code IS NOT NULL)"
+            )
         sql += (
             " AND c.status = 'active' ORDER BY i.status <> 'awaiting_approval',"
             " i.risk_tier <> 'sensitive', k.planned_date, i.id LIMIT 200"

@@ -5,7 +5,7 @@ $local = Join-Path $root '.local'
 $logs = Join-Path $local 'logs'
 $pgData = Join-Path $local 'pgdata'
 $tools = Join-Path $local 'env'
-$ports = [ordered]@{ web = 3100; workflows = 8233; database = 15432; redis = 16379; temporal = 17233; api = 18000 }
+$ports = [ordered]@{ web = 3100; workflows = 8233; database = 15432; redis = 16379; temporal = 17233; api = 18000; renderer = 14100 }
 
 function Stop-WithMessage([string]$text) {
     Write-Host ''
@@ -23,12 +23,16 @@ function Invoke-Tool([string]$name, [string]$program, [string[]]$arguments) {
 }
 
 function Get-LocalProcess {
-    $prefix = $local + [System.IO.Path]::DirectorySeparatorChar
-    Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase) }
+    # The video maker starts small programs from its own folder.
+    $folders = $local, (Join-Path $root 'renderer') | ForEach-Object { $_ + [System.IO.Path]::DirectorySeparatorChar }
+    Get-Process | Where-Object {
+        $path = $_.Path
+        $path -and ($folders | Where-Object { $path.StartsWith($_, [System.StringComparison]::OrdinalIgnoreCase) })
+    }
 }
 
 function Stop-App {
-    # Only programs that run from this folder's .local are touched.
+    # Only programs that run from this folder are touched.
     Get-LocalProcess | Where-Object { $_.Name -notlike 'postgres*' } | Stop-Process -Force -ErrorAction SilentlyContinue
     if ((Get-LocalProcess) -and (Test-Path (Join-Path $pgData 'postmaster.pid'))) {
         Invoke-Tool 'Stopping the database' 'pg_ctl' @('stop', '-D', $pgData, '-m', 'fast', '-w', '-s')

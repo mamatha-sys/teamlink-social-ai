@@ -95,7 +95,7 @@ function Tables({ data }: { data: Results }) {
                     </Link>
                     <small>
                       {name(p.platform)} · {m.campaigns.formats[p.format]}
-                      {p.is_mock && <span className="tag-mock"> {m.home.mock}</span>}
+                      {p.is_mock && <> <span className="tag-mock">{m.home.mock}</span></>}
                     </small>
                   </td>
                   <td className="num">{count(p.views)}</td>

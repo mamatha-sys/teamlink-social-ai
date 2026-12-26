@@ -121,8 +121,8 @@ export function DecisionPanel({ post, onChanged }: { post: Post; onChanged: () =
     setError("");
     try {
       await api("POST", `/posts/${post.id}/${action}`, { seen: post.seen, ...body });
-      // The next post is waiting in the list.
-      if (action === "approve" || action === "reject") return router.push("/approvals");
+      // The next post is waiting in the list. A finished post still needs a time, on this page.
+      if (action === "reject" || (action === "approve" && !finished)) return router.push("/approvals");
       setAsking(null);
       await onChanged();
     } catch (e) {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { IN_MOTION, JobRow } from "@/components/job";
 import { ErrorText, useCan, useFailure } from "@/components/shell";
@@ -36,6 +36,12 @@ export function SchedulePanel({
   const [start] = useState(() => planned(post));
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
+  const stale = post.status === "scheduled" && !!data?.length && data.every((j) => j.status === "published");
+  useEffect(() => {
+    if (stale) void onChanged();
+    // Once, when the last platform is done.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stale]);
   if (!data) return error ? <ErrorText text={error} /> : null;
 
   const open = post.platform_posts.filter((p) => !data.some((j) => j.platform === p.platform));

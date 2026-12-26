@@ -4,7 +4,8 @@ Newest milestone last. "Plan" means docs/product-plan.md.
 
 ## Product decisions by Vasu (24 Dec 2026)
 
-- One milestone at a time, M0 to M6. Work stops for Vasu's check after each one.
+- One milestone at a time, M0 to M6. Work stopped for Vasu's check after each one
+  until M2. On 26 Dec Vasu asked to build M3 to M6 without stopping.
 - Teamlink's own accounts first. No client accounts in the MVP.
 - No AI avatar, AI-generated video or music. Videos use stock clips, AI images, a Telugu or
   English voice and animated text.
@@ -194,3 +195,92 @@ the organisation has only one person who can approve, that person may, and the a
 - A new flag confirmed in one version stays confirmed in the next only if the words are identical.
 - There are no email or phone notifications. The number beside "Approvals" shows what is waiting, and
   is updated when a page is opened.
+
+## M3 and M4: Pictures, carousels, voice and video (26 Dec 2026)
+
+**A post is approved twice.** First the words, because they are cheap to change. Then the finished
+post, with its pictures or video. Only the second approval allows publishing.
+
+**Words are never drawn by an AI picture.** FLUX makes the background only. Our own templates draw the
+text with Noto Sans Telugu, which is part of the app.
+
+**Remotion runs as its own small service.** The Python worker asks it over HTTP. It has no keys, no
+database access and keeps nothing. It listens only inside the app. Remotion brings its own FFmpeg, so
+no separate one is installed.
+
+**Remotion's licence.** It is free for companies of up to three people. A larger company pays $0.01
+for each render, at least $100 a month. This depends on Vasu's answer about the team size.
+
+**A paid picture or recording is bought once.** If a later step fails, the retry uses what was already
+bought. "Make new pictures or voice" pays again, and says so.
+
+**Every file is checked by code** before a person sees it: size, shape, length, sound level and
+empty frames. A file that fails is not shown for approval.
+
+**Mock pictures and voices can never go to a real account.** The publisher refuses
+them.
+
+| Provider | Price counted |
+|---|---|
+| FLUX.2 [pro] (pictures) | $0.03 for the first megapixel, which is all a background needs |
+| Sarvam Bulbul v3 (voice) | ₹3 for 1,000 letters, plus 18% GST |
+| Pexels (stock clips) | Free, also for commercial use. The maker's name is kept |
+
+**Files are kept on this computer, or in a private Cloudflare R2 bucket.** Instagram fetches the file
+from an address, so it needs R2. The address works for a limited time only.
+
+## M5: Accounts, schedule and publishing (26 Dec 2026)
+
+**The publisher is a separate program with its own database login.** Only that login may mark a post
+as sending or published. A database rule checks this, so a mistake in the web app or the workflow
+cannot publish. The web app also cannot read the stored tokens.
+
+**It refuses without an approval of that exact version.** It checks again just before sending: the
+approval, the stop buttons, the account, and that a person agreed to the first post on the account.
+
+**The schedule is read from the database every 10 seconds,** not from Temporal timers. A person can
+then move or stop a post at any moment, and the publisher needs nothing else to be running.
+
+**Never twice.** If the answer to a send is lost, the app cannot know whether the post is out. It then
+stops and asks a person to look at the account. It does not try again by itself.
+
+**A post that is more than 3 hours late asks for a new time.** This happens when the computer was off.
+
+**Tokens are encrypted with AES-256-GCM.** Each has its own key, locked with `TOKEN_KEY` from `.env`.
+Disconnecting an account deletes its tokens.
+
+**Manual steps.** The app shows these because no API does them:
+
+| Step | Reason |
+|---|---|
+| Facebook AI label on pictures | Meta documents the label only for Reels. Reels get it automatically |
+| Make a YouTube video public | YouTube keeps uploads private until Google has audited the app |
+
+The AI label on YouTube and Instagram, and on Facebook Reels, is set through the API.
+
+**Meta's Graph API version is a setting** (`META_GRAPH_VERSION`, now v26.0), because Meta retires
+versions.
+
+## M6: Costs, results and attention (26 Dec 2026)
+
+**The owner can change both limits on the Costs page.** The database enforces them.
+
+**Results are collected** a minute after publishing, then every hour for two days, then daily for a month, then weekly. A number that a
+platform does not give is shown as a dash, not as zero.
+
+**YouTube results use plain views.** Engaged views need one more permission from the user. It can be
+added later.
+
+**Deleting YouTube data.** When a YouTube account is disconnected, its results are deleted, as
+YouTube's rules ask.
+
+### Known limits of M3 to M6
+
+- No real FLUX, Sarvam, Pexels, R2, YouTube, Instagram or Facebook account has been used. All were
+  tested against pretend servers.
+- Scheduled posts go out only while the computer is on and the app is running.
+- A one-minute video can take 10 minutes or more on a laptop.
+- While the Google app is in test mode, Google ends the access after 7 days, and the account must be
+  connected again.
+- Docker images were changed but not built, because this development machine cannot run Docker.
+- Client accounts, team invitations and email notifications are outside the MVP.

@@ -12,6 +12,13 @@ function New-Secret([int]$bytes) {
     return -join ($buffer | ForEach-Object { $_.ToString('x2') })
 }
 
+function New-Key {
+    # 32 random bytes in base64, as TOKEN_KEY needs them.
+    $buffer = New-Object byte[] 32
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($buffer)
+    return [Convert]::ToBase64String($buffer)
+}
+
 function Save-Download([string]$url, [string]$path, [string]$sha256) {
     if ((Test-Path $path) -and (Get-FileHash $path).Hash -eq $sha256) { return }
     try { Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $path }
@@ -71,6 +78,13 @@ function Start-Part([string]$name, [string]$program, [string[]]$arguments, [stri
     }
 }
 
+function Invoke-WithoutSecrets([scriptblock]$work) {
+    # The web pages and the video maker need no key and no password, so they do not get them.
+    $hidden = Get-ChildItem Env: | Where-Object { $_.Name -match '(_KEY|_KEY_ID|_SECRET|_PASSWORD)$' -and $_.Name -ne 'REMOTION_LICENSE_KEY' }
+    $hidden | ForEach-Object { Remove-Item "Env:$($_.Name)" }
+    try { & $work } finally { $hidden | ForEach-Object { [Environment]::SetEnvironmentVariable($_.Name, $_.Value) } }
+}
+
 # 1. Settings
 $envFile = Join-Path $root '.env'
 $password = $null
@@ -84,11 +98,13 @@ if (-not (Test-Path $envFile)) {
     }
     $password = New-Secret 10
     $values = @{
-        DB_ADMIN_PASSWORD = New-Secret 24
-        DB_APP_PASSWORD   = New-Secret 24
-        JWT_SECRET        = New-Secret 48
-        OWNER_EMAIL       = $OwnerEmail
-        OWNER_PASSWORD    = $password
+        DB_ADMIN_PASSWORD     = New-Secret 24
+        DB_APP_PASSWORD       = New-Secret 24
+        DB_PUBLISHER_PASSWORD = New-Secret 24
+        JWT_SECRET            = New-Secret 48
+        TOKEN_KEY             = New-Key
+        OWNER_EMAIL           = $OwnerEmail
+        OWNER_PASSWORD        = $password
     }
     $lines = Get-Content (Join-Path $root '.env.example') | ForEach-Object {
         $name = ($_ -split '=', 2)[0]
@@ -96,6 +112,22 @@ if (-not (Test-Path $envFile)) {
     }
     # Plain UTF-8 without a byte order mark.
     [System.IO.File]::WriteAllText($envFile, ($lines -join "`n") + "`n")
+}
+else {
+    # A new version can need settings that an older .env does not have. Nothing is changed.
+    $have = [System.IO.File]::ReadAllLines($envFile) | ForEach-Object { if ($_ -match '^\s*([A-Z][A-Z0-9_]*)\s*=') { $Matches[1] } }
+    $made = @{ DB_PUBLISHER_PASSWORD = New-Secret 24; TOKEN_KEY = New-Key }
+    $add = Get-Content (Join-Path $root '.env.example') | ForEach-Object {
+        if ($_ -match '^([A-Z][A-Z0-9_]*)=' -and $have -notcontains $Matches[1]) {
+            if ($made.ContainsKey($Matches[1])) { "$($Matches[1])=$($made[$Matches[1]])" } else { $_ }
+        }
+    }
+    if ($add) {
+        $old = [System.IO.File]::ReadAllText($envFile).TrimEnd()
+        $text = "$old`n`n# Added by a newer version`n" + ($add -join "`n") + "`n"
+        [System.IO.File]::WriteAllText("$envFile.new", $text)
+        Move-Item "$envFile.new" $envFile -Force
+    }
 }
 foreach ($line in [System.IO.File]::ReadAllLines($envFile)) {
     if ($line -match '^\s*([A-Z][A-Z0-9_]*)\s*=\s*(.*?)\s*$') {
@@ -107,6 +139,8 @@ $env:DB_PORT = $ports.database
 $env:REDIS_URL = "redis://127.0.0.1:$($ports.redis)/0"
 $env:TEMPORAL_ADDRESS = "127.0.0.1:$($ports.temporal)"
 $env:API_INTERNAL_URL = "http://127.0.0.1:$($ports.api)"
+$env:RENDERER_URL = "http://127.0.0.1:$($ports.renderer)"
+$env:MEDIA_DIR = Join-Path $local 'media'
 $env:PYTHONUTF8 = '1'
 $env:PYTHONUNBUFFERED = '1'
 $env:NEXT_TELEMETRY_DISABLED = '1'
@@ -144,6 +178,16 @@ if (-not (Test-Path $garnet)) {
     Remove-Item "$garnet.new" -Recurse -Force
     Remove-Item $package
 }
+$browser = Join-Path $local 'browser-158.0.8127.2'
+if (-not (Test-Path $browser)) {
+    Write-Host 'Downloading the browser that draws the videos (about 130 MB)...'
+    $package = Join-Path $local 'browser.zip'
+    Save-Download 'https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.2/win64/chrome-headless-shell-win64.zip' $package '66548abaeeb064c27879f7f67bc0ebdb8e72488626ceb15a390543dbfae1cb5e'
+    Expand-Archive $package "$browser.new" -Force
+    Move-Item (Join-Path "$browser.new" 'chrome-headless-shell-win64') $browser
+    Remove-Item "$browser.new" -Recurse -Force
+    Remove-Item $package
+}
 
 # 4. The app itself. Each part is prepared again only when its files changed.
 $backend = Join-Path $root 'backend'
@@ -169,6 +213,16 @@ if (-not (Test-Stamp 'web' $webHash)) {
     Copy-Item (Join-Path $frontend '.next/static') (Join-Path $web '.next/static') -Recurse
     Set-Stamp 'web' $webHash
 }
+$renderer = Join-Path $root 'renderer'
+$rendererHash = $lockHash + (Get-FolderHash $renderer @('node_modules', 'dist'))
+if (-not (Test-Stamp 'renderer' $rendererHash)) {
+    Write-Host 'Preparing the video maker...'
+    Push-Location $renderer
+    Invoke-Tool 'Downloading video packages' 'npm' @('ci', '--omit=dev', '--no-audit', '--no-fund', '--loglevel=error')
+    Invoke-Tool 'Preparing the video templates' 'npm' @('run', 'build')
+    Pop-Location
+    Set-Stamp 'renderer' $rendererHash
+}
 
 # 5. Database
 if (-not (Test-Path $pgData)) {
@@ -192,18 +246,25 @@ if ($exists -ne '1') { Invoke-Tool 'Creating the database' 'createdb' ($pg + 'te
 Push-Location $backend
 Invoke-Tool 'Preparing the database' $python @('-m', 'app.setup_db')
 Pop-Location
-# Only the setup step may know these.
-Remove-Item Env:PGPASSWORD, Env:DB_ADMIN_PASSWORD, Env:OWNER_PASSWORD -ErrorAction SilentlyContinue
+# Only the setup step may know these. The publisher's password is given to the publisher alone.
+$publisherPassword = $env:DB_PUBLISHER_PASSWORD
+Remove-Item Env:PGPASSWORD, Env:DB_ADMIN_PASSWORD, Env:OWNER_PASSWORD, Env:DB_PUBLISHER_PASSWORD -ErrorAction SilentlyContinue
 
 # 6. Everything else
 Start-Part 'redis' 'dotnet' @((Join-Path $garnet 'GarnetServer.dll'), '--bind', '127.0.0.1', '--port', "$($ports.redis)", '--memory', '64m', '--page', '1m', '--index', '1m') $local { Test-Port $ports.redis }
 Start-Part 'temporal' 'temporal' @('server', 'start-dev', '--ip', '127.0.0.1', '--port', "$($ports.temporal)", '--ui-port', "$($ports.workflows)", '--log-level', 'warn', '--db-filename', (Join-Path $local 'temporal.db')) $local { (Test-Port $ports.temporal) -and (Test-Port $ports.workflows) }
 Start-Part 'api' $python @('-m', 'uvicorn', 'app.main:app', '--host', '127.0.0.1', '--port', "$($ports.api)", '--loop', 'asyncio:SelectorEventLoop') $backend { Test-Url "http://127.0.0.1:$($ports.api)/health/ready" }
+$env:RENDERER_PORT = $ports.renderer
+$env:RENDERER_BROWSER = Join-Path $browser $(if ($env:OS -eq 'Windows_NT') { 'chrome-headless-shell.exe' } else { 'chrome-headless-shell' })
+Invoke-WithoutSecrets { Start-Part 'renderer' 'node' @((Join-Path $renderer 'server.mjs')) $renderer { Test-Url "http://127.0.0.1:$($ports.renderer)/health" } }
 Start-Part 'worker' $python @('-m', 'app.worker') $backend { Select-String -Quiet -Path (Join-Path $logs 'worker.err.log') -Pattern 'worker started' }
+$env:DB_PUBLISHER_PASSWORD = $publisherPassword
+Start-Part 'publisher' $python @('-m', 'app.publisher') $backend { Select-String -Quiet -Path (Join-Path $logs 'publisher.err.log') -Pattern 'publisher started' }
+Remove-Item Env:DB_PUBLISHER_PASSWORD
 $env:PORT = $ports.web
 $env:HOSTNAME = '127.0.0.1'
 $env:NODE_ENV = 'production'
-Start-Part 'web' 'node' @((Join-Path $web 'server.js')) $web { Test-Url "http://127.0.0.1:$($ports.web)/login" }
+Invoke-WithoutSecrets { Start-Part 'web' 'node' @((Join-Path $web 'server.js')) $web { Test-Url "http://127.0.0.1:$($ports.web)/login" } }
 
 Write-Host ''
 Write-Host 'Ready: http://localhost:3100' -ForegroundColor Green

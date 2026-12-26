@@ -41,7 +41,8 @@ ALWAYS_BANNED = (
     "100% గ్యారెంటీ",
 )
 
-# Section 19.2, economy tier, in rupees. Estimates until M3 and M4 measure the real cost.
+# Section 19.2, economy tier, in rupees. Estimates for the form only;
+# the caps count what each call really costs.
 PIECE_COST_INR: dict[str, Decimal] = {
     "image": Decimal(29),
     "carousel": Decimal(57),

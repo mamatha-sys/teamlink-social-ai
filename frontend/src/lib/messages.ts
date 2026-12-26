@@ -253,6 +253,8 @@ export const m = {
     wholePost:
       "You are approving the finished post: the words, and the pictures or video exactly as shown above.",
     approvePost: "Approve the finished post",
+    needsTime: "Approved. Choose when they go out",
+    broken: "Something went wrong",
     changeWords: "Change the words",
     newMedia: "Make new pictures or voice",
     newMediaSure: "This costs money again. The words stay the same.",

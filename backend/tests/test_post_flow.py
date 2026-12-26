@@ -121,6 +121,8 @@ async def test_plan_to_approved_words(
     made = await posts(client, path)
     assert set(made) == {"short_video", "image", "carousel"}
     assert (await client.get(f"{POSTS}/waiting-count")).json() == 3
+    todo = (await client.get(POSTS, params={"todo": True})).json()
+    assert len(todo) == 3
 
     video = made["short_video"]
     assert video["status"] == "awaiting_approval" and video["is_mock"]

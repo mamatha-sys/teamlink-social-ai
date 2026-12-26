@@ -6,6 +6,7 @@ x-backend-env: &backend-env
   WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3100}
   DB_APP_PASSWORD: ${DB_APP_PASSWORD:?Run start.bat first}
   JWT_SECRET: ${JWT_SECRET:?Run start.bat first}
+  TOKEN_KEY: ${TOKEN_KEY:?Run start.bat first}
   LLM_PROVIDER: ${LLM_PROVIDER:-mock}
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
   LLM_MODEL_STRONG: ${LLM_MODEL_STRONG:-claude-sonnet-5-6}
@@ -17,9 +18,21 @@ x-backend-env: &backend-env
   IMAGE_PROVIDER: ${IMAGE_PROVIDER:-mock}
   TTS_PROVIDER: ${TTS_PROVIDER:-mock}
   STOCK_PROVIDER: ${STOCK_PROVIDER:-mock}
+  BFL_API_KEY: ${BFL_API_KEY:-}
+  SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+  PEXELS_API_KEY: ${PEXELS_API_KEY:-}
+  STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
+  S3_ENDPOINT_URL: ${S3_ENDPOINT_URL:-}
+  S3_BUCKET: ${S3_BUCKET:-}
+  S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+  S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
   YOUTUBE_ADAPTER: ${YOUTUBE_ADAPTER:-mock}
   INSTAGRAM_ADAPTER: ${INSTAGRAM_ADAPTER:-mock}
   FACEBOOK_ADAPTER: ${FACEBOOK_ADAPTER:-mock}
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+  META_APP_ID: ${META_APP_ID:-}
+  META_APP_SECRET: ${META_APP_SECRET:-}
 
 services:
   postgres:
@@ -60,6 +73,7 @@ services:
     environment:
       <<: *backend-env
       DB_ADMIN_PASSWORD: ${DB_ADMIN_PASSWORD}
+      DB_PUBLISHER_PASSWORD: ${DB_PUBLISHER_PASSWORD:?Run start.bat first}
       OWNER_ORG_NAME: ${OWNER_ORG_NAME:-Teamlink}
       OWNER_NAME: ${OWNER_NAME:-Owner}
       OWNER_EMAIL: ${OWNER_EMAIL:-}
@@ -71,6 +85,7 @@ services:
     image: teamlink-social-backend
     pull_policy: never
     environment: *backend-env
+    volumes: ["media:/data/media"]
     depends_on:
       setup: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
@@ -86,9 +101,34 @@ services:
     pull_policy: never
     command: ["python", "-m", "app.worker"]
     environment: *backend-env
+    volumes: ["media:/data/media"]
     depends_on:
       setup: { condition: service_completed_successfully }
       temporal: { condition: service_started }
+      renderer: { condition: service_started }
+    restart: unless-stopped
+
+  # The only part that can publish. Nothing else gets this database password.
+  publisher:
+    image: teamlink-social-backend
+    pull_policy: never
+    command: ["python", "-m", "app.publisher"]
+    environment:
+      <<: *backend-env
+      DB_PUBLISHER_PASSWORD: ${DB_PUBLISHER_PASSWORD}
+    volumes: ["media:/data/media:ro"]
+    depends_on:
+      setup: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    restart: unless-stopped
+
+  renderer:
+    build: ./renderer
+    image: teamlink-social-renderer
+    environment:
+      REMOTION_LICENSE_KEY: ${REMOTION_LICENSE_KEY:-}
+    init: true
+    shm_size: 1gb
     restart: unless-stopped
 
   web:
@@ -100,5 +140,6 @@ services:
     restart: unless-stopped
 
 volumes:
+  media:
   postgres:
   temporal:
