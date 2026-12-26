@@ -224,6 +224,7 @@ export type Post = PostSummary & {
     tags: string[];
     ai_generated: boolean;
     account: string | null;
+    first_post_done: boolean;
   }[];
   media: { id: string; kind: string; is_mock: boolean; cover_id: string | null }[];
   media_report: {
@@ -251,3 +252,97 @@ export type Post = PostSummary & {
   cost_inr: number;
   needs_second_person: boolean;
 };
+
+export type Account = {
+  id: string;
+  brand_id: string;
+  brand: string;
+  platform: string;
+  name: string;
+  handle: string | null;
+  status: string;
+  is_mock: boolean;
+  paused: boolean;
+  first_post_done: boolean;
+  connected_at: string;
+  connected_by: string | null;
+};
+
+export type Job = {
+  id: string;
+  post_id: string;
+  title: string;
+  platform: string;
+  account: string;
+  is_mock: boolean;
+  status: string;
+  scheduled_at: string;
+  published_at: string | null;
+  url: string | null;
+  error_code: string | null;
+  error: string | null;
+  manual_step: string | null;
+};
+
+export type Controls = {
+  paused: boolean;
+  paused_by: string | null;
+  paused_at: string | null;
+  stopped_for_everyone: boolean;
+};
+
+export type Costs = {
+  month_inr: number;
+  reserved_inr: number;
+  monthly_cap_inr: number;
+  campaign_cap_inr: number;
+  warning: boolean;
+  by_category: { key: string; inr: number }[];
+  by_provider: { key: string; inr: number }[];
+  campaigns: {
+    id: string;
+    name: string;
+    month_inr: number;
+    total_inr: number;
+    cap_inr: number;
+    posts: number;
+  }[];
+  months: { month: string; inr: number }[];
+};
+
+export type PostResult = {
+  post_id: string;
+  title: string;
+  format: string;
+  language: string;
+  platform: string;
+  campaign: string;
+  published_at: string;
+  url: string | null;
+  is_mock: boolean;
+  measured_at: string | null;
+  views: number | null;
+  reach: number | null;
+  likes: number | null;
+  comments: number | null;
+  shares: number | null;
+  saves: number | null;
+  avg_view_duration_seconds: number | null;
+  engagement_rate: number | null;
+  interactions_per_view: number | null;
+};
+
+export type Results = {
+  days: number;
+  has_mock: boolean;
+  platforms: {
+    platform: string;
+    posts: number;
+    views: number | null;
+    interactions: number | null;
+    interactions_per_view: number | null;
+  }[];
+  posts: PostResult[];
+};
+
+export type Attention = { kind: string; count: number; detail: string | null };

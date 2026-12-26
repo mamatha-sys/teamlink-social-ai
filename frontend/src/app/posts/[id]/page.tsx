@@ -12,9 +12,11 @@ import { useLoaded } from "@/lib/use-loaded";
 
 import { DecisionPanel, Flags, NewMediaButton } from "./decision";
 import { EditForm } from "./edit-form";
+import { SchedulePanel } from "./schedule";
 
 const t = m.posts;
 const UNFINISHED = ["idea", "scripting", "qc", "producing"];
+const CAN_EDIT = ["producing", "approved", "scheduled"];
 const isWorking = (p: Post) => UNFINISHED.includes(p.status) && !p.error_code;
 
 const mediaUrl = (id: string) => `/api/v1/media/${id}`;
@@ -313,7 +315,10 @@ function PostView({ id }: { id: string }) {
             <Flags post={post} canConfirm={waiting && canApprove} onChanged={reload} />
           )}
           {waiting && canApprove && <DecisionPanel post={post} onChanged={reload} />}
-          {canEdit && content && (waiting || ["producing", "approved"].includes(post.status)) && (
+          {["approved", "scheduled", "published"].includes(post.status) && (
+            <SchedulePanel post={post} onChanged={reload} />
+          )}
+          {canEdit && content && (waiting || CAN_EDIT.includes(post.status)) && (
             <p>
               <button className="quiet" onClick={() => setEditing(true)}>
                 {t.edit}

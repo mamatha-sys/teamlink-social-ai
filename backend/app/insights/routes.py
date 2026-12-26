@@ -68,7 +68,8 @@ async def costs(user: Viewer) -> Costs:
         campaign_cap, month_cap = await spending_caps(conn)
         spent = await conn.scalar(
             text(
-                "SELECT coalesce(sum(amount_inr), 0) FROM cost_transactions t WHERE t.occurred_at >= month_start()"
+                "SELECT coalesce(sum(amount_inr), 0) FROM cost_transactions t"
+                " WHERE t.occurred_at >= month_start()"
             )
         )
         reserved = await conn.scalar(
@@ -80,20 +81,23 @@ async def costs(user: Viewer) -> Costs:
         by_category = await conn.execute(
             text(
                 "SELECT category AS key, sum(amount_inr) AS inr FROM cost_transactions t"
-                " WHERE t.occurred_at >= month_start() GROUP BY 1 HAVING sum(amount_inr) <> 0 ORDER BY 2 DESC"
+                " WHERE t.occurred_at >= month_start()"
+                " GROUP BY 1 HAVING sum(amount_inr) <> 0 ORDER BY 2 DESC"
             )
         )
         by_provider = await conn.execute(
             text(
                 "SELECT coalesce(p.key, 'other') AS key, sum(amount_inr) AS inr"
                 " FROM cost_transactions t LEFT JOIN api_providers p ON p.id = t.provider_id"
-                " WHERE t.occurred_at >= month_start() GROUP BY 1 HAVING sum(amount_inr) <> 0 ORDER BY 2 DESC"
+                " WHERE t.occurred_at >= month_start()"
+                " GROUP BY 1 HAVING sum(amount_inr) <> 0 ORDER BY 2 DESC"
             )
         )
         campaigns = await conn.execute(
             text(
                 "SELECT c.id, c.name, least(coalesce(c.budget_inr, :cap), :cap) AS cap_inr,"
-                " coalesce(sum(t.amount_inr) FILTER (WHERE t.occurred_at >= month_start()), 0) AS month_inr,"
+                " coalesce(sum(t.amount_inr) FILTER (WHERE t.occurred_at >= month_start()), 0)"
+                "  AS month_inr,"
                 " coalesce(sum(t.amount_inr), 0) AS total_inr,"
                 " (SELECT count(*) FROM content_items i WHERE i.campaign_id = c.id) AS posts"
                 " FROM campaigns c LEFT JOIN cost_transactions t ON t.campaign_id = c.id"

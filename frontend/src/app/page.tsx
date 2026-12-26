@@ -3,10 +3,38 @@
 import Link from "next/link";
 
 import { ErrorText, Shell, useCan } from "@/components/shell";
-import type { CampaignSummary } from "@/lib/api";
+import type { Attention, CampaignSummary } from "@/lib/api";
 import { day } from "@/lib/format";
 import { errorText, m } from "@/lib/messages";
 import { useLoaded } from "@/lib/use-loaded";
+
+const WHERE: Record<string, string> = {
+  stopped: "/schedule",
+  accounts: "/accounts",
+  publishing: "/schedule",
+  manual: "/schedule",
+  posts: "/approvals",
+  unscheduled: "/approvals",
+  budget: "/costs",
+};
+
+function NeedsAttention() {
+  const { data } = useLoaded<Attention[]>("/attention");
+  if (!data?.length) return null;
+  return (
+    <section className="panel spaced">
+      <h2>{m.attention.title}</h2>
+      <ul className="rows">
+        {data.map((a) => (
+          <li key={a.kind}>
+            <Link href={WHERE[a.kind] ?? "/"}>{m.attention.kinds[a.kind] ?? a.kind}</Link>
+            <span>{["stopped", "budget"].includes(a.kind) ? "" : (a.detail ?? a.count)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 function Campaigns() {
   const { data, error } = useLoaded<CampaignSummary[]>("/campaigns");
@@ -47,6 +75,7 @@ function Campaigns() {
 export default function HomePage() {
   return (
     <Shell>
+      <NeedsAttention />
       <Campaigns />
     </Shell>
   );

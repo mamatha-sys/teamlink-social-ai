@@ -22,3 +22,22 @@ export function moment(iso: string): string {
 export function rupees(amount: number): string {
   return `₹${amount.toLocaleString("en-IN", { maximumFractionDigits: amount < 100 ? 2 : 0 })}`;
 }
+
+/** A number the platform did not give is a dash, never 0. */
+export function count(value: number | null): string {
+  return value === null ? "–" : value.toLocaleString("en-IN");
+}
+
+export function percent(value: number | null): string {
+  return value === null ? "–" : `${(value * 100).toFixed(1)}%`;
+}
+
+/** What a date and time field shows and returns is always the clock in India. */
+export function toField(iso: string): string {
+  const india = new Date(new Date(iso).getTime() + 330 * 60_000);
+  return india.toISOString().slice(0, 16);
+}
+
+export function fromField(value: string): string {
+  return `${value}:00+05:30`;
+}

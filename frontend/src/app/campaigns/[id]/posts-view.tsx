@@ -36,7 +36,7 @@ export function PostsView({
 
   if (!data) return error ? <ErrorText text={error} /> : <p>{m.common.loading}</p>;
   const stopped = data.some((p) => p.error_code);
-  const decided = data.every((p) => ["approved", "rejected"].includes(p.status));
+  const decided = data.every((p) => ["approved", "rejected", "scheduled", "published"].includes(p.status));
 
   async function retry() {
     await onRetry();

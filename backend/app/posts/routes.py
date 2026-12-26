@@ -63,6 +63,7 @@ class PlatformPost(BaseModel):
     tags: list[str]
     ai_generated: bool
     account: str | None
+    first_post_done: bool  # False: the person is asked once more before the account's first post
 
 
 class Version(BaseModel):
@@ -253,7 +254,8 @@ async def get_post(post_id: UUID, user: User) -> PostDetail:
             text(
                 "SELECT v.platform, v.title, coalesce(v.caption, v.description, '') AS text,"
                 " v.tags, (v.platform_options->>'ai_generated')::boolean IS TRUE AS ai_generated,"
-                " a.display_name AS account"
+                " a.display_name AS account,"
+                " a.first_publish_approved_at IS NOT NULL AS first_post_done"
                 " FROM content_variants v LEFT JOIN social_accounts a ON a.id = v.social_account_id"
                 " WHERE v.content_item_id = :i AND v.deleted_at IS NULL ORDER BY v.platform"
             ),

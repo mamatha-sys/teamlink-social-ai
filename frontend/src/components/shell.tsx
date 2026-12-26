@@ -90,7 +90,11 @@ export function Shell({ children }: { children: ReactNode }) {
             {m.nav.approvals}
             {waiting > 0 && <span className="count">{waiting}</span>}
           </Link>
+          <Link href="/schedule">{m.nav.schedule}</Link>
+          <Link href="/results">{m.nav.results}</Link>
+          <Link href="/costs">{m.nav.costs}</Link>
           <Link href="/brands">{m.nav.brands}</Link>
+          <Link href="/accounts">{m.nav.accounts}</Link>
           <Link href="/system">{m.nav.system}</Link>
           <Link href="/settings">{m.nav.settings}</Link>
           <span className="who">

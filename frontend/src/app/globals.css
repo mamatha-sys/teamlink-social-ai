@@ -146,3 +146,17 @@ form + .columns { margin-top: 1.25rem; }
 details { margin: 0.75rem 0; }
 summary { cursor: pointer; }
 form.panel { margin-top: 1.25rem; }
+.table { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 0.5rem 0.75rem 0.5rem 0; border-top: 1px solid var(--line); vertical-align: top; }
+th { border-top: 0; color: var(--muted); font-weight: 600; font-size: 0.875rem; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tbody tr:hover { background: #f0f4fb; }
+.bar { display: block; height: 10px; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--accent); }
+.bar-cell { width: 45%; min-width: 120px; vertical-align: middle; }
+.tiles { display: grid; gap: 1.25rem; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); margin-bottom: 1.25rem; }
+.tile strong { display: block; font-size: 1.75rem; line-height: 1.2; }
+.meter { height: 10px; border-radius: 5px; background: #d9e5fa; overflow: hidden; margin-top: 0.6rem; }
+.meter span { display: block; height: 100%; background: var(--accent); }
+.meter.high span { background: var(--bad); }
+.choices { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 1rem; }
