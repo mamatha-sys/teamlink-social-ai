@@ -53,11 +53,22 @@ async def make_post(t: Tenant) -> Post:
             c=campaign,
             b=brand,
         )
+        asset = await one(
+            c,
+            "INSERT INTO media_assets (org_id, content_item_id, asset_type, storage_key, mime_type,"
+            " size_bytes, checksum_sha256, source, licence)"
+            " VALUES (:o, :i, 'image', :k, 'image/jpeg', 1, 'x', 'derived', 'test') RETURNING id",
+            o=o,
+            i=item,
+            k=str(uuid4()),
+        )
         variant = await one(
             c,
             "INSERT INTO content_variants (org_id, content_item_id, social_account_id, platform,"
-            " caption, aspect_ratio) VALUES (:o, :i, :a, 'instagram', 'నమస్తే', '4:5')"
+            " caption, aspect_ratio, media_asset_ids, primary_asset_id)"
+            " VALUES (:o, :i, :a, 'instagram', 'నమస్తే', '4:5', ARRAY[:m]::uuid[], :m)"
             " RETURNING id",
+            m=asset,
             o=o,
             i=item,
             a=account,

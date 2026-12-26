@@ -54,7 +54,7 @@ export function EditForm({
     setProblems([]);
     try {
       await api("PUT", `/posts/${post.id}/content`, {
-        script_id: post.script_id,
+        seen: post.seen,
         content: changed,
       });
       onDone();

@@ -16,7 +16,7 @@ from app.providers.base import ErrorKind, LLMRequest, LLMResult, ProviderError
 from app.providers.mock import MockLLM
 from tests.conftest import Tenant, add_member, sign_in
 from tests.content import one
-from tests.flow import POSTS, form, new_campaign, workflow  # noqa: F401
+from tests.flow import POSTS, form, new_campaign, renderer, workflow  # noqa: F401
 
 FX = get_settings().usd_inr
 
@@ -86,9 +86,7 @@ async def posts(client: httpx.AsyncClient, path: str) -> dict[str, dict[str, Any
 
 
 async def act(client: httpx.AsyncClient, post: dict[str, Any], action: str, **body: Any) -> Any:
-    r = await client.post(
-        f"{POSTS}/{post['id']}/{action}", json={"script_id": post["script_id"]} | body
-    )
+    r = await client.post(f"{POSTS}/{post['id']}/{action}", json={"seen": post["seen"]} | body)
     return r.status_code if r.status_code < 300 else r.json()["detail"]
 
 
@@ -96,6 +94,15 @@ async def confirm_all(client: httpx.AsyncClient, post: dict[str, Any]) -> None:
     for flag in post["flags"]:
         r = await client.put(f"{POSTS}/{post['id']}/flags/{flag['id']}", json={"confirmed": True})
         assert r.status_code == 204, r.text
+
+
+async def finished(client: httpx.AsyncClient, post: dict[str, Any]) -> dict[str, Any]:
+    """Approves the words and returns the post with its picture or video."""
+    await confirm_all(client, post)
+    assert await act(client, post, "approve") == 204
+    made: dict[str, Any] = (await client.get(f"{POSTS}/{post['id']}")).json()
+    assert made["waiting_for"] == "post", made["error_code"]
+    return made
 
 
 def actions(admin: psycopg.Connection, tenant: Tenant) -> list[Any]:
@@ -120,17 +127,20 @@ async def test_plan_to_approved_words(
     assert [p["platform"] for p in video["platform_posts"]] == ["facebook", "instagram", "youtube"]
     assert all(p["ai_generated"] for p in video["platform_posts"])
     assert video["report"]["passed"] and video["score"] == 91
+    assert video["waiting_for"] == "words" and video["media"] == []
     assert await act(client, video, "approve") == 204
     assert await act(client, video, "approve") == "post_moved_on"
 
     seen = (await client.get(f"{POSTS}/{video['id']}")).json()
-    assert seen["status"] == "approved"
+    assert (seen["status"], seen["waiting_for"]) == ("awaiting_approval", "post")
     assert [d["decision"] for d in seen["decisions"]] == ["approved"]
     rows = admin.execute(
-        "SELECT decision, covers, decided_by FROM approval_requests WHERE content_item_id = %s",
+        "SELECT decision, covers, decided_by FROM approval_requests WHERE content_item_id = %s"
+        " ORDER BY id",
         [video["id"]],
     ).fetchall()
-    assert rows == [("approved", "words", tenant.user_id)] * 3
+    # The files changed the content, so the approval of the words can no longer be used.
+    assert rows == [("expired", "words", tenant.user_id)] * 3 + [("pending", "post", None)] * 3
     assert actions(admin, tenant)[-1][0] == "post.words_approved"
 
 
@@ -181,13 +191,13 @@ async def test_editing_approved_words_cancels_the_approval(
 ) -> None:
     await sign_in(client, tenant.email)
     path = await approved_plan(client)
-    post = (await posts(client, path))["image"]
+    post = await finished(client, (await posts(client, path))["image"])
     assert await act(client, post, "approve") == 204
     content = {k: v for k, v in post["content"].items() if k != "claims"}
 
     first = content["slides"][0]["text"]
     content["slides"][0]["text"] = "చౌక"
-    body = {"script_id": post["script_id"], "content": content}
+    body = {"seen": post["seen"], "content": content}
     r = await client.put(f"{POSTS}/{post['id']}/content", json=body)
     assert r.status_code == 422 and "not allowed" in str(r.json()["detail"]["problems"])
     assert (await client.get(f"{POSTS}/{post['id']}")).json()["status"] == "approved"
@@ -205,7 +215,8 @@ async def test_editing_approved_words_cancels_the_approval(
         " GROUP BY 1 ORDER BY 1",
         [post["id"]],
     ).fetchall()
-    assert states == [("expired", 2), ("pending", 2)]
+    assert states == [("expired", 4), ("pending", 2)]
+    assert seen["waiting_for"] == "words" and seen["media"] == []
 
 
 async def test_a_low_score_is_rewritten_twice_and_then_shown(
@@ -232,7 +243,7 @@ async def test_a_low_score_is_rewritten_twice_and_then_shown(
     content = {k: v for k, v in post["content"].items() if k != "claims"}
     content["posts"][0]["title"] = "My title"
     r = await client.put(
-        f"{POSTS}/{post['id']}/content", json={"script_id": post["script_id"], "content": content}
+        f"{POSTS}/{post['id']}/content", json={"seen": post["seen"], "content": content}
     )
     assert r.status_code == 202, r.text
     seen = (await client.get(f"{POSTS}/{post['id']}")).json()
@@ -320,7 +331,7 @@ async def test_who_may_do_what(
     post = (await posts(client, path))["carousel"]
     flag = f"{POSTS}/{post['id']}/flags/{post['flags'][0]['id']}"
     edit = {
-        "script_id": post["script_id"],
+        "seen": post["seen"],
         "content": {k: v for k, v in post["content"].items() if k != "claims"},
     }
 
@@ -350,7 +361,7 @@ async def test_old_versions_and_reports_cannot_be_changed(
     client: httpx.AsyncClient, tenant: Tenant, admin: psycopg.Connection
 ) -> None:
     await sign_in(client, tenant.email)
-    post = (await posts(client, await approved_plan(client)))["carousel"]
+    await approved_plan(client)
     for sql in (
         "UPDATE scripts SET body = '{}'",
         "DELETE FROM qc_reports",
@@ -361,7 +372,7 @@ async def test_old_versions_and_reports_cannot_be_changed(
             async with transaction(org_id=tenant.org_id) as c:
                 await c.execute(text(sql))
     with pytest.raises(psycopg.Error):
-        admin.execute("UPDATE scripts SET body = '{}' WHERE id = %s", [post["script_id"]])
+        admin.execute("UPDATE scripts SET body = '{}' WHERE org_id = %s", [tenant.org_id])
 
 
 async def test_an_edit_during_the_check_wins(

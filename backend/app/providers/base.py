@@ -77,8 +77,8 @@ class MediaResult(ProviderResult):
 @dataclass(frozen=True)
 class TTSRequest:
     text: str
-    language: str
-    voice: str
+    language: Literal["te", "en"]
+    voice: Literal["female", "male"]
     pace: float = 1.0
 
 
@@ -88,6 +88,7 @@ class StockClip:
     source_id: str
     page_url: str
     download_url: str
+    author: str
     licence: str
     width: int
     height: int
@@ -106,12 +107,29 @@ class LLMProvider(Protocol):
 
 
 class ImageProvider(Protocol):
+    key: str
+    is_mock: bool
+
+    def worst_case_cost_usd(self, request: ImageRequest) -> Decimal: ...
+
     async def generate(self, request: ImageRequest) -> MediaResult: ...
 
 
 class TTSProvider(Protocol):
+    key: str
+    is_mock: bool
+
+    def worst_case_cost_usd(self, request: TTSRequest) -> Decimal: ...
+
     async def synthesize(self, request: TTSRequest) -> MediaResult: ...
 
 
 class StockProvider(Protocol):
-    async def search_videos(self, query: str, *, portrait: bool) -> list[StockClip]: ...
+    """Free of charge. Clips are upright and at least 1080 x 1920."""
+
+    key: str
+    is_mock: bool
+
+    async def search_videos(self, query: str) -> list[StockClip]: ...
+
+    async def download(self, clip: StockClip) -> bytes: ...

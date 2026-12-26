@@ -70,6 +70,12 @@ class MockLLM:
 
 
 class MockImage:
+    key = "mock"
+    is_mock = True
+
+    def worst_case_cost_usd(self, request: ImageRequest) -> Decimal:
+        return FREE
+
     async def generate(self, request: ImageRequest) -> MediaResult:
         return MediaResult(
             provider="mock",
@@ -85,7 +91,12 @@ class MockImage:
 class MockTTS:
     """Silence of about the length a Telugu voice would need (14.5 characters a second)."""
 
+    key = "mock"
+    is_mock = True
     RATE = 24_000
+
+    def worst_case_cost_usd(self, request: TTSRequest) -> Decimal:
+        return FREE
 
     async def synthesize(self, request: TTSRequest) -> MediaResult:
         seconds = max(0.5, len(request.text) / 14.5 / request.pace)
@@ -109,5 +120,13 @@ class MockTTS:
 
 
 class MockStock:
-    async def search_videos(self, query: str, *, portrait: bool) -> list[StockClip]:
+    """Finds nothing, so every scene gets a sample picture instead."""
+
+    key = "mock"
+    is_mock = True
+
+    async def search_videos(self, query: str) -> list[StockClip]:
         return []
+
+    async def download(self, clip: StockClip) -> bytes:
+        raise NotImplementedError

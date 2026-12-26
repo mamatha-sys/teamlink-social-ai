@@ -32,6 +32,7 @@ export const m = {
     database: "Database",
     redis: "Redis",
     workflows: "Workflow engine and worker",
+    renderer: "Picture and video maker",
   } as Record<string, string>,
   integrations: {
     llm: "Writing AI",
@@ -39,6 +40,7 @@ export const m = {
     image: "Image AI",
     tts: "Telugu and English voice",
     stock: "Stock video",
+    storage: "File storage",
     youtube: "YouTube",
     instagram: "Instagram",
     facebook: "Facebook",
@@ -82,6 +84,12 @@ export const m = {
     callToActionHint: "For example: Call us, or send a WhatsApp message",
     website: "Website",
     phone: "Phone",
+    logo: "Logo",
+    logoHint: "PNG, JPG or WebP, at most 5 MB. It appears on every picture and video.",
+    logoNone: "No logo yet. The brand name is used instead.",
+    logoSend: "Upload logo",
+    speaker: "Voice in videos",
+    speakers: { female: "Woman's voice", male: "Man's voice" } as Record<string, string>,
     colours: "Brand colours",
     coloursHint: "Codes such as #1A5FD0, one on each line, at most five",
     do: "Always do",
@@ -193,6 +201,8 @@ export const m = {
       calendar: "Calendar",
       write: "Write a post",
       review: "Check a post",
+      image: "Make a picture",
+      voice: "Record the voice",
     } as Record<string, string>,
     runStatuses: {
       running: "Working",
@@ -202,7 +212,7 @@ export const m = {
   },
   posts: {
     title: "Approvals",
-    intro: "Posts whose words are ready for you. Sensitive ones come first.",
+    intro: "Posts that are ready for you. Sensitive ones come first.",
     empty: "Nothing is waiting for you.",
     inCampaign: "Posts",
     working: "Writing and checking the posts. You can close this page. The work continues.",
@@ -216,16 +226,47 @@ export const m = {
       idea: "Not written yet",
       scripting: "Writing",
       qc: "Checking",
-      awaiting_approval: "Waiting for you",
-      approved: "Words approved",
+      producing: "Making the picture or video",
+      approved: "Approved, not scheduled yet",
+      scheduled: "Scheduled",
+      published: "Published",
       rejected: "Rejected",
+    } as Record<string, string>,
+    waitingFor: {
+      words: "Waiting for you: the words",
+      post: "Waiting for you: the finished post",
     } as Record<string, string>,
     stopped: "Stopped",
     writing: "This post is being written and checked. This can take a few minutes.",
+    making:
+      "The words are approved. The picture or video is being made. A video can take 10 minutes or more on this computer.",
     mockText: "MOCK: these are sample words. Real ones need a Claude key.",
     mockReport: "MOCK: nobody really checked this text. A real check needs a Gemini key.",
     wordsOnly:
-      "You are approving the words only. The picture or video comes in Milestones 3 and 4, and you will approve the finished post again before anything is published.",
+      "You are approving the words only. Then the picture or video is made, and you approve the finished post before anything is published.",
+    wholePost:
+      "You are approving the finished post: the words, and the pictures or video exactly as shown above.",
+    approvePost: "Approve the finished post",
+    changeWords: "Change the words",
+    newMedia: "Make new pictures or voice",
+    newMediaSure: "This costs money again. The words stay the same.",
+    newMediaYes: "Yes, make new ones",
+    finished: "The finished post",
+    mockMedia:
+      "MOCK: sample pictures and a silent voice. They can never be published to a real account.",
+    credits: "Stock video by",
+    mediaGood: "File checks passed",
+    mediaBad: "File checks failed",
+    mediaChecks: {
+      picture_size: "Picture size",
+      picture_bytes: "File size (bytes)",
+      video_format: "Video format",
+      video_length: "Length (seconds)",
+      black_picture: "Longest black part (seconds)",
+      loudness: "Loudness (LUFS, should be near -14)",
+      loudest_moment: "Loudest moment (dBTP)",
+      silence: "Longest silence (seconds)",
+    } as Record<string, string>,
     previews: "How it will read",
     noPicture: "The picture or video is not made yet",
     aiLabel: "“Made with AI” label: on",
@@ -338,6 +379,13 @@ export const m = {
     MONTHLY_CAP: "Stopped: this could pass the monthly spending limit. Nothing more was spent.",
     CANCELLED: "The campaign was cancelled.",
     CAMPAIGN_CAP: "Stopped: this could pass the campaign's spending limit. Nothing more was spent.",
+    MEDIA_CHECKS: "The finished file did not pass our checks. Make a new one, or change the words.",
+    TEXT_TOO_LONG: "The text does not fit on the picture. Make it shorter.",
+    SCENE_WITHOUT_VOICE: "A scene has nothing for the voice to say. Add words to it.",
+    RENDERER_DOWN: "The picture and video maker is not running. Start the app again, then try again.",
+    RENDER_FAILED: "The picture or video could not be made. Try again, and tell Claude if it repeats.",
+    logo_unreadable: "This file is not a PNG, JPG or WebP picture.",
+    logo_too_large: "The logo is larger than 5 MB.",
     BRAND_MISSING: "The brand of this campaign no longer exists.",
     VALIDATION: "The AI's answer broke our rules four times, so it was not used.",
     POLICY: "The AI declined this request. Change the brief in a new campaign.",
@@ -353,6 +401,11 @@ export const m = {
     unknown: "Something went wrong. Try again.",
   } as Record<string, string>,
 };
+
+export function postStatus(post: { status: string; waiting_for: string | null }): string {
+  if (post.status === "awaiting_approval") return m.posts.waitingFor[post.waiting_for ?? "words"];
+  return m.posts.statuses[post.status] ?? post.status;
+}
 
 export function errorText(code: string): string {
   return m.errors[code] ?? m.errors.unknown;

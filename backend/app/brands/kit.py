@@ -28,13 +28,14 @@ class BrandKit(BaseModel):
     call_to_action: Line = ""
     website: Line = ""
     phone: Line = ""
+    voice: Literal["female", "male"] = "female"
     colours: list[Colour] = Field(default=[], max_length=5)
     do: list[Phrase] = Field(default=[], max_length=20)
     dont: list[Phrase] = Field(default=[], max_length=20)
     banned_phrases: list[Phrase] = Field(default=[], max_length=50)
 
     def for_prompt(self) -> str:
-        return self.model_dump_json(exclude={"colours", "phone", "website"})
+        return self.model_dump_json(exclude={"colours", "phone", "website", "voice"})
 
 
 BRAND_COLUMNS = {"name", "industry", "city", "languages", "tone"}

@@ -2,6 +2,7 @@
 
 import os
 import secrets
+import tempfile
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import dataclass
 from uuid import UUID, uuid4
@@ -18,6 +19,7 @@ os.environ["DB_APP_PASSWORD"] = "app-test-password"
 os.environ["REDIS_URL"] = os.environ.get("TEST_REDIS_URL", "redis://localhost:56379/15")
 os.environ["JWT_SECRET"] = secrets.token_urlsafe(48)
 os.environ["LLM_PROVIDER"] = "mock"
+os.environ["MEDIA_DIR"] = tempfile.mkdtemp(prefix="teamlink-test-media-")
 os.environ["ANTHROPIC_API_KEY"] = "test-key"
 
 import httpx  # noqa: E402

@@ -16,12 +16,13 @@ function csrfToken(): string {
 async function send(method: string, path: string, body?: unknown): Promise<Response> {
   const headers: Record<string, string> = {};
   if (method !== "GET") headers["X-CSRF-Token"] = csrfToken();
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const file = body instanceof Blob;
+  if (body !== undefined && !file) headers["Content-Type"] = "application/json";
   try {
     return await fetch(`/api/v1${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined || file ? body : JSON.stringify(body),
       cache: "no-store",
     });
   } catch {
@@ -90,13 +91,14 @@ export type BrandKit = {
   call_to_action: string;
   website: string;
   phone: string;
+  voice: string;
   colours: string[];
   do: string[];
   dont: string[];
   banned_phrases: string[];
 };
 export type BrandSummary = { id: string; name: string; industry: string | null; city: string | null };
-export type Brand = { id: string; version: number; kit: BrandKit };
+export type Brand = { id: string; version: number; kit: BrandKit; logo_id: string | null };
 
 export type CampaignSummary = {
   id: string;
@@ -185,6 +187,8 @@ export type PostSummary = {
   platforms: string[];
   score: number | null;
   open_flags: number;
+  /** What the person is asked to approve now. */
+  waiting_for: "words" | "post" | null;
 };
 
 export type Scene = { seconds: number; voiceover: string; on_screen_text: string; visual: string };
@@ -207,7 +211,8 @@ export type Flag = {
 
 export type Post = PostSummary & {
   angle: string;
-  script_id: string | null;
+  /** Names exactly what is on the screen. The server refuses decisions about anything else. */
+  seen: string;
   is_mock: boolean;
   content:
     | (PostContent & { claims: { quote: string; kind: string; source_quote: string }[] })
@@ -218,7 +223,14 @@ export type Post = PostSummary & {
     text: string;
     tags: string[];
     ai_generated: boolean;
+    account: string | null;
   }[];
+  media: { id: string; kind: string; is_mock: boolean; cover_id: string | null }[];
+  media_report: {
+    is_mock: boolean;
+    checks: { name: string; value: string | number | null; ok: boolean }[];
+  } | null;
+  credits: { site: string; author: string; page: string }[];
   report: {
     score: number;
     pass_score: number;

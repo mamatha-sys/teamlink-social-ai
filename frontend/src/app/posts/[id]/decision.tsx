@@ -63,6 +63,50 @@ export function Flags({
   );
 }
 
+/** Keeps the words and pays for new pictures or a new recording. */
+export function NewMediaButton({
+  post,
+  onChanged,
+}: {
+  post: Post;
+  onChanged: () => Promise<void>;
+}) {
+  const failure = useFailure();
+  const [sure, setSure] = useState(false);
+  const [error, setError] = useState("");
+
+  async function send() {
+    setSure(false);
+    setError("");
+    try {
+      await api("POST", `/posts/${post.id}/new-media`, { seen: post.seen });
+    } catch (e) {
+      setError(failure(e));
+    }
+    await onChanged();
+  }
+
+  if (!sure) {
+    return (
+      <>
+        <button className="quiet" onClick={() => setSure(true)}>
+          {t.newMedia}
+        </button>
+        <ErrorText text={error} />
+      </>
+    );
+  }
+  return (
+    <>
+      <span>{t.newMediaSure}</span>
+      <button onClick={() => void send()}>{t.newMediaYes}</button>
+      <button className="quiet" onClick={() => setSure(false)}>
+        {m.common.cancel}
+      </button>
+    </>
+  );
+}
+
 export function DecisionPanel({ post, onChanged }: { post: Post; onChanged: () => Promise<void> }) {
   const failure = useFailure();
   const router = useRouter();
@@ -70,14 +114,15 @@ export function DecisionPanel({ post, onChanged }: { post: Post; onChanged: () =
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const blocked = post.open_flags > 0 || post.needs_second_person;
+  const finished = post.waiting_for === "post";
 
   async function send(action: string, body: object = {}) {
     setBusy(true);
     setError("");
     try {
-      await api("POST", `/posts/${post.id}/${action}`, { script_id: post.script_id, ...body });
+      await api("POST", `/posts/${post.id}/${action}`, { seen: post.seen, ...body });
       // The next post is waiting in the list.
-      if (action !== "request-changes") return router.push("/approvals");
+      if (action === "approve" || action === "reject") return router.push("/approvals");
       setAsking(null);
       await onChanged();
     } catch (e) {
@@ -88,7 +133,7 @@ export function DecisionPanel({ post, onChanged }: { post: Post; onChanged: () =
 
   return (
     <section className="panel spaced">
-      <p>{t.wordsOnly}</p>
+      <p>{finished ? t.wholePost : t.wordsOnly}</p>
       <ErrorText text={error} />
       {asking === "changes" && (
         <form
@@ -125,10 +170,11 @@ export function DecisionPanel({ post, onChanged }: { post: Post; onChanged: () =
           {post.open_flags > 0 && <p className="bad">{t.confirmFirst}</p>}
           <div className="actions">
             <button disabled={busy || blocked} onClick={() => void send("approve")}>
-              {t.approve}
+              {finished ? t.approvePost : t.approve}
             </button>
+            {finished && <NewMediaButton post={post} onChanged={onChanged} />}
             <button className="quiet" disabled={busy} onClick={() => setAsking("changes")}>
-              {t.changes}
+              {finished ? t.changeWords : t.changes}
             </button>
             <button className="quiet" disabled={busy} onClick={() => setAsking("reject")}>
               {t.reject}

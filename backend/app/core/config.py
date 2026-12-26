@@ -37,6 +37,21 @@ class Settings(BaseSettings):
     image_provider: str = "mock"
     tts_provider: str = "mock"
     stock_provider: str = "mock"
+    storage_provider: str = "local"
+    bfl_api_key: SecretStr = SecretStr("")
+    sarvam_api_key: SecretStr = SecretStr("")
+    tts_voice_female: str = "kavya"
+    tts_voice_male: str = "shubh"
+    pexels_api_key: SecretStr = SecretStr("")
+
+    # Files on this computer, or a private bucket (Cloudflare R2) that Instagram can read from.
+    media_dir: str = "/data/media"
+    s3_endpoint_url: str = ""
+    s3_bucket: str = ""
+    s3_access_key_id: SecretStr = SecretStr("")
+    s3_secret_access_key: SecretStr = SecretStr("")
+    renderer_url: str = "http://renderer:4100"
+
     anthropic_api_key: SecretStr = SecretStr("")
     gemini_api_key: SecretStr = SecretStr("")
     review_llm_model: str = "gemini-3.8-flash"

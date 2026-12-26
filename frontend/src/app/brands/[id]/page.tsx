@@ -21,6 +21,7 @@ const EMPTY: BrandKit = {
   call_to_action: "",
   website: "",
   phone: "",
+  voice: "female",
   colours: [],
   do: [],
   dont: [],
@@ -53,6 +54,7 @@ function KitForm({ brand }: { brand: Brand | null }) {
       call_to_action: str(form, "call_to_action"),
       website: str(form, "website"),
       phone: str(form, "phone"),
+      voice: str(form, "voice"),
       colours: lines(form, "colours"),
       do: lines(form, "do"),
       dont: lines(form, "dont"),
@@ -134,6 +136,16 @@ function KitForm({ brand }: { brand: Brand | null }) {
               name="call_to_action"
               defaultValue={kit.call_to_action}
             />
+            <label>
+              {t.speaker}
+              <select name="voice" defaultValue={kit.voice}>
+                {Object.entries(t.speakers).map(([value, text]) => (
+                  <option key={value} value={value}>
+                    {text}
+                  </option>
+                ))}
+              </select>
+            </label>
             <TextArea
               label={t.do}
               hint={m.common.onePerLine}
@@ -172,10 +184,67 @@ function KitForm({ brand }: { brand: Brand | null }) {
   );
 }
 
+function LogoForm({ brand }: { brand: Brand }) {
+  const failure = useFailure();
+  const canEdit = useCan("brand.edit");
+  const [logo, setLogo] = useState(brand.logo_id);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const t = m.brands;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const file = new FormData(event.currentTarget).get("logo");
+    if (!(file instanceof File) || file.size === 0) return;
+    setBusy(true);
+    setError("");
+    try {
+      setLogo((await api<Brand>("PUT", `/brands/${brand.id}/logo`, file)).logo_id);
+    } catch (e) {
+      setError(failure(e));
+    }
+    setBusy(false);
+  }
+
+  return (
+    <form method="post" onSubmit={submit} className="panel spaced">
+      <h2>{t.logo}</h2>
+      {logo ? (
+        // The file is private and small.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img className="logo" src={`/api/v1/media/${logo}`} alt={brand.kit.name} />
+      ) : (
+        <p>{t.logoNone}</p>
+      )}
+      <ErrorText text={error} />
+      {canEdit && (
+        <>
+          <TextField
+            label={t.logo}
+            hint={t.logoHint}
+            name="logo"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            required
+          />
+          <button disabled={busy}>{busy ? m.common.saving : t.logoSend}</button>
+        </>
+      )}
+    </form>
+  );
+}
+
 function ExistingBrand({ id }: { id: string }) {
   const { data, error } = useLoaded<Brand>(`/brands/${id}`);
   if (error) return <ErrorText text={error} />;
-  return data ? <KitForm brand={data} /> : <p>{m.common.loading}</p>;
+  return data ? (
+    <>
+      <KitForm brand={data} />
+      <LogoForm brand={data} />
+    </>
+  ) : (
+    <p>{m.common.loading}</p>
+  );
 }
 
 export default function BrandPage() {

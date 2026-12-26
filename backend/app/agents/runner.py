@@ -4,7 +4,7 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import Any
+from typing import Any, Protocol
 from uuid import UUID
 
 from psycopg import Error as DatabaseError
@@ -14,12 +14,20 @@ from sqlalchemy.exc import DBAPIError
 
 from app.core.config import get_settings
 from app.core.db import transaction
-from app.providers.base import ErrorKind, LLMProvider, LLMRequest, ProviderError
+from app.providers.base import ErrorKind, LLMRequest, ProviderError
 from app.registry import get_llm, get_review_llm
 
 # Three tries with the usual model, then one with the stronger one (Section 4.5).
 MAX_TRIES = 4
 CAP_ERRORS = {"TL001": "MONTHLY_CAP", "TL002": "CAMPAIGN_CAP"}
+
+
+class Provider(Protocol):
+    @property
+    def key(self) -> str: ...
+
+    @property
+    def is_mock(self) -> bool: ...
 
 
 class AgentFailed(Exception):
@@ -52,8 +60,8 @@ class AgentResult[Output: BaseModel]:
 
 
 @dataclass(frozen=True)
-class _Call:
-    """One row in agent_executions."""
+class Call:
+    """One paid call: a row in agent_executions."""
 
     org_id: UUID
     campaign_id: UUID
@@ -72,9 +80,9 @@ async def run_task[Output: BaseModel](
 ) -> AgentResult[Output]:
     """Safe to call again with the same node_key: a finished result is reused, not bought twice."""
     llm = get_review_llm() if task.reviewer else get_llm()
-    await _close_interrupted(org_id, campaign_id, node_key)
+    await close_interrupted(org_id, campaign_id, node_key)
     while True:
-        done, tries, feedback = await _history(org_id, campaign_id, node_key)
+        done, tries, feedback = await history(org_id, campaign_id, node_key)
         if done is not None:
             return AgentResult(task.output_model.model_validate(done.output), done.is_mock)
         if tries >= MAX_TRIES:
@@ -88,11 +96,20 @@ async def run_task[Output: BaseModel](
             tier="strong" if tries < MAX_TRIES - 1 else "escalation",
             sample=task.sample,
         )
-        call = await _start(org_id, campaign_id, node_key, task, llm, request, content_item_id)
+        call = await start_call(
+            org_id,
+            campaign_id,
+            node_key,
+            agent=task.agent,
+            version=task.prompt_version,
+            provider=llm,
+            worst_usd=llm.worst_case_cost_usd(request),
+            content_item_id=content_item_id,
+        )
         try:
             result = await llm.complete(request)
         except ProviderError as exc:
-            await _finish(
+            await finish_call(
                 call,
                 error=exc.kind,
                 message=str(exc),
@@ -113,7 +130,7 @@ async def run_task[Output: BaseModel](
             problems = task.check(output)
         except ValidationError as exc:
             problems = [f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in exc.errors()]
-        await _finish(
+        await finish_call(
             call,
             error=ErrorKind.VALIDATION if problems else None,
             message="; ".join(problems)[:2000] or None,
@@ -124,7 +141,7 @@ async def run_task[Output: BaseModel](
         )
 
 
-async def _history(
+async def history(
     org_id: UUID, campaign_id: UUID, node_key: str
 ) -> tuple[Any | None, int, str | None]:
     async with transaction(org_id=org_id) as conn:
@@ -143,16 +160,18 @@ async def _history(
     return done, len(rejected), rejected[-1] if rejected else None
 
 
-async def _start(
+async def start_call(
     org_id: UUID,
     campaign_id: UUID,
     node_key: str,
-    task: AgentTask[Any],
-    llm: LLMProvider,
-    request: LLMRequest,
+    *,
+    agent: str,
+    version: str,
+    provider: Provider,
+    worst_usd: Decimal,
     content_item_id: UUID | None,
-) -> _Call:
-    reserved = llm.worst_case_cost_usd(request) * get_settings().usd_inr
+) -> Call:
+    """Reserves the most this call can cost. The database refuses it when a cap would break."""
     try:
         async with transaction(org_id=org_id) as conn:
             row = (
@@ -174,11 +193,11 @@ async def _start(
                         "org": org_id,
                         "campaign": campaign_id,
                         "node": node_key,
-                        "agent": task.agent,
-                        "provider": llm.key,
-                        "mock": llm.is_mock,
-                        "version": task.prompt_version,
-                        "reserved": reserved,
+                        "agent": agent,
+                        "provider": provider.key,
+                        "mock": provider.is_mock,
+                        "version": version,
+                        "reserved": worst_usd * get_settings().usd_inr,
                         "item": content_item_id,
                     },
                 )
@@ -190,11 +209,11 @@ async def _start(
         raise
     if row is None:
         raise AgentFailed("CANCELLED")  # do not pay for work nobody wants any more
-    return _Call(org_id, campaign_id, node_key, row.id, row.reserved_inr, llm.key)
+    return Call(org_id, campaign_id, node_key, row.id, row.reserved_inr, provider.key)
 
 
-async def _finish(
-    call: _Call,
+async def finish_call(
+    call: Call,
     *,
     error: str | None,
     message: str | None,
@@ -202,6 +221,8 @@ async def _finish(
     units: dict[str, float],
     cost_usd: Decimal | None,
     output: dict[str, Any] | None = None,
+    category: str = "llm",
+    unit_name: str = "tokens",
 ) -> None:
     """Closes the call and writes its cost, in one transaction."""
     fx = get_settings().usd_inr
@@ -234,7 +255,7 @@ async def _finish(
                 "INSERT INTO cost_transactions (org_id, campaign_id, agent_execution_id,"
                 " provider_id, category, amount_inr, amount_usd, fx_rate, units, unit_name,"
                 " content_item_id)"
-                " SELECT :org, :campaign, e.id, p.id, 'llm', :inr, :usd, :fx, :units, 'tokens',"
+                " SELECT :org, :campaign, e.id, p.id, :category, :inr, :usd, :fx, :units, :unit,"
                 "  e.content_item_id"
                 " FROM agent_executions e, api_providers p"
                 " WHERE e.id = :execution AND p.key = :provider"
@@ -248,11 +269,15 @@ async def _finish(
                 "usd": cost_inr / fx,
                 "fx": fx,
                 "units": sum(units.values()),
+                "unit": unit_name,
+                "category": category,
             },
         )
 
 
-async def _close_interrupted(org_id: UUID, campaign_id: UUID, node_key: str) -> None:
+async def close_interrupted(
+    org_id: UUID, campaign_id: UUID, node_key: str, category: str = "llm", unit_name: str = "tokens"
+) -> None:
     """A worker stopped in the middle of a call. It may have been billed, so count it in full."""
     async with transaction(org_id=org_id) as conn:
         rows = (
@@ -266,11 +291,13 @@ async def _close_interrupted(org_id: UUID, campaign_id: UUID, node_key: str) -> 
             )
         ).all()
     for row in rows:
-        await _finish(
-            _Call(org_id, campaign_id, node_key, row.id, row.reserved_inr, row.key),
+        await finish_call(
+            Call(org_id, campaign_id, node_key, row.id, row.reserved_inr, row.key),
             error="INTERRUPTED",
             message="The worker stopped during this call",
             model=None,
             units={},
             cost_usd=None,
+            category=category,
+            unit_name=unit_name,
         )

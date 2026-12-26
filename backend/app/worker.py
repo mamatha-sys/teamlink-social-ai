@@ -7,7 +7,7 @@ from temporalio.worker import Worker
 
 from app.core.config import get_settings
 from app.registry import check_configuration
-from app.workflows.campaign import CAMPAIGN_ACTIVITIES, CampaignWorkflow
+from app.workflows.campaign import CAMPAIGN_ACTIVITIES, CampaignWorkflow, wake_campaigns
 from app.workflows.system_check import SystemCheckWorkflow, worker_can_reach_database
 
 
@@ -22,8 +22,10 @@ async def main() -> None:
         workflows=[SystemCheckWorkflow, CampaignWorkflow],
         activities=[worker_can_reach_database, *CAMPAIGN_ACTIVITIES],
     )
-    logging.info("worker started")
-    await worker.run()
+    async with worker:
+        logging.info("worker started")
+        await wake_campaigns()
+        await asyncio.Event().wait()
 
 
 if __name__ == "__main__":

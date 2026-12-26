@@ -13,6 +13,7 @@ from app.core.db import get_engine
 from app.core.redis import get_redis
 from app.core.temporal import get_temporal
 from app.identity.deps import User
+from app.media.render import renderer_works
 from app.registry import configured
 from app.workflows.system_check import SystemCheckWorkflow
 
@@ -94,6 +95,7 @@ async def status(user: User) -> SystemStatus:
         "database": _database,
         "redis": _redis,
         "workflows": _workflows,
+        "renderer": renderer_works,
     }
     results = await asyncio.gather(*(_passes(name, check) for name, check in checks.items()))
     return SystemStatus(

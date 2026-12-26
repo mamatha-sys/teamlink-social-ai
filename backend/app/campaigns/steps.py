@@ -80,9 +80,9 @@ async def next_step(ref: CampaignRef) -> Step:
                 await conn.execute(
                     text(
                         "SELECT count(*) FILTER (WHERE error_code IS NULL"
-                        "  AND status IN ('idea','scripting','qc')),"
+                        "  AND status IN ('idea','scripting','qc','producing')),"
                         " count(*) FILTER (WHERE status IN"
-                        "  ('idea','scripting','qc','awaiting_approval'))"
+                        "  ('idea','scripting','qc','producing','awaiting_approval'))"
                         " FROM content_items WHERE campaign_id = :c AND deleted_at IS NULL"
                     ),
                     {"c": ref.campaign},

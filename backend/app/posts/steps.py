@@ -14,9 +14,11 @@ from app.agents.strategy import Strategy
 from app.brands.kit import BrandKit, load_kit
 from app.campaigns.steps import CampaignRef
 from app.core.db import transaction
+from app.media.steps import produce
 from app.posts.draft import ASPECT_RATIO, Content, Draft
 
-UNFINISHED = ("idea", "scripting", "qc")
+UNFINISHED = ("idea", "scripting", "qc", "producing")
+type Loaded = tuple[PostInput, BrandKit, Strategy, str]
 
 
 async def posts_to_make(ref: CampaignRef) -> list[str]:
@@ -102,7 +104,8 @@ async def load_post(conn: AsyncConnection, item: Any) -> tuple[PostInput, BrandK
 
 
 def _plain(kit: BrandKit) -> str:
-    values = kit.model_dump(exclude={"colours", "banned_phrases", "is_sensitive", "dont"}).values()
+    hidden = {"colours", "banned_phrases", "is_sensitive", "dont", "voice"}
+    values = kit.model_dump(exclude=hidden).values()
     return "\n".join("\n".join(v) if isinstance(v, list) else str(v) for v in values)
 
 
@@ -135,6 +138,7 @@ async def save_script(
             },
         )
     ).scalar_one()
+    await drop_media(conn, item.id)
     for post in draft.posts:
         youtube = post.platform == "youtube"
         await conn.execute(
@@ -169,6 +173,105 @@ async def save_script(
     return script_id
 
 
+async def drop_media(conn: AsyncConnection, item_id: UUID) -> None:
+    """New words need new files, a new approval and a new time to publish."""
+    await conn.execute(
+        text(
+            "UPDATE publishing_jobs j SET status = 'cancelled' FROM content_variants v"
+            " WHERE v.id = j.content_variant_id AND v.content_item_id = :i"
+            " AND j.status IN ('pending','awaiting_approval','scheduled','paused')"
+        ),
+        {"i": item_id},
+    )
+    await conn.execute(
+        text(
+            "UPDATE content_variants SET social_account_id = NULL, media_asset_ids = '{}',"
+            " primary_asset_id = NULL, cover_asset_id = NULL WHERE content_item_id = :i"
+        ),
+        {"i": item_id},
+    )
+    await conn.execute(
+        text("UPDATE content_items SET media_report = NULL WHERE id = :i"), {"i": item_id}
+    )
+
+
+async def _produce(ref: CampaignRef, item: Any, script: Any, loaded: Loaded) -> None:
+    """The words are approved. Makes the files, checks them, and asks a person again."""
+    made = await produce(
+        ref,
+        item,
+        loaded[1],
+        Content.model_validate(_content(script.body)),
+        words_are_mock=script.is_mock,
+    )
+    ids = {"i": item.id, "s": script.id}
+    async with transaction(org_id=ref.org) as conn:
+        now = await _item(conn, item.id, lock=True)
+        if now is None or (now.status, now.run_no, now.media_run) != (
+            "producing",
+            item.run_no,
+            item.media_run,
+        ):
+            return
+        if (await latest_script(conn, item.id)).id != script.id:
+            return
+        await conn.execute(
+            text("UPDATE content_items SET media_report = CAST(:r AS jsonb) WHERE id = :i"),
+            {**ids, "r": json.dumps(made.report)},
+        )
+        good = all(c["ok"] for c in made.report["checks"])
+        if good:
+            await conn.execute(
+                text(
+                    "UPDATE content_variants SET media_asset_ids = :files,"
+                    " primary_asset_id = :first, cover_asset_id = :cover"
+                    " WHERE content_item_id = :i AND script_id = :s"
+                ),
+                {
+                    **ids,
+                    "files": made.asset_ids,
+                    "first": made.asset_ids[0],
+                    "cover": made.cover_id,
+                },
+            )
+            await ask_for_approval(conn, now)
+    if not good:
+        raise AgentFailed("MEDIA_CHECKS")
+
+
+async def ask_for_approval(conn: AsyncConnection, item: Any) -> None:
+    """Ties each platform's post to the connected account and asks a person about the result."""
+    await conn.execute(
+        text(
+            "UPDATE content_variants v SET social_account_id = a.id FROM social_accounts a"
+            " WHERE v.content_item_id = :i AND v.social_account_id IS NULL"
+            " AND a.brand_id = :b AND a.platform = v.platform AND a.deleted_at IS NULL"
+            " AND a.status = 'connected'"
+        ),
+        {"i": item.id, "b": item.brand_id},
+    )
+    await conn.execute(
+        text(
+            "INSERT INTO approval_requests (org_id, content_item_id, content_variant_id,"
+            " content_hash, risk_tier, reasons, requested_by_agent_id, covers)"
+            " SELECT v.org_id, v.content_item_id, v.id, v.content_hash, :risk, :reasons, a.id,"
+            "  'post' FROM content_variants v, ai_agents a"
+            " WHERE v.content_item_id = :i AND a.code = 'A17' AND NOT EXISTS ("
+            "  SELECT 1 FROM approval_requests r WHERE r.content_variant_id = v.id"
+            "  AND r.covers = 'post' AND r.decision IN ('pending','approved'))"
+        ),
+        {
+            "i": item.id,
+            "risk": item.risk_tier,
+            "reasons": ["sensitive"] if item.risk_tier == "sensitive" else [],
+        },
+    )
+    await conn.execute(
+        text("UPDATE content_items SET status = 'awaiting_approval' WHERE id = :i"),
+        {"i": item.id},
+    )
+
+
 async def make_post(ref: CampaignRef, post_id: str) -> None:
     """Runs until the post waits for a person. Finished paid work is never bought again."""
     item_id = UUID(post_id)
@@ -184,13 +287,12 @@ async def make_post(ref: CampaignRef, post_id: str) -> None:
                     text("UPDATE content_items SET status = 'scripting' WHERE id = :i"),
                     {"i": item_id},
                 )
-        if item.status == "qc":
+        if item.status == "producing":
+            await _produce(ref, item, script, loaded)
+        elif item.status == "qc":
             await _check(ref, item, script, loaded)
         else:
             await _write(ref, item, script, loaded)
-
-
-type Loaded = tuple[PostInput, BrandKit, Strategy, str]
 
 
 async def _write(ref: CampaignRef, item: Any, last: Any, loaded: Loaded) -> None:

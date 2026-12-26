@@ -10,7 +10,7 @@ import { useLoaded } from "@/lib/use-loaded";
 
 const t = m.posts;
 const isWorking = (p: PostSummary) =>
-  ["idea", "scripting", "qc"].includes(p.status) && !p.error_code;
+  ["idea", "scripting", "qc", "producing"].includes(p.status) && !p.error_code;
 
 /** The posts of an approved plan, while they are written and after. */
 export function PostsView({

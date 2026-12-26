@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import type { PostSummary } from "@/lib/api";
 import { day } from "@/lib/format";
-import { errorText, m } from "@/lib/messages";
+import { errorText, m, postStatus } from "@/lib/messages";
 
 const t = m.posts;
 
@@ -30,7 +30,7 @@ export function PostRow({ post, showCampaign = false }: { post: PostSummary; sho
           </p>
         ) : (
           <p className={post.status === "approved" ? "good" : undefined}>
-            {t.statuses[post.status] ?? post.status}
+            {postStatus(post)}
           </p>
         )}
       </div>

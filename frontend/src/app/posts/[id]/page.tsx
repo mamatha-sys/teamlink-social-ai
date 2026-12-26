@@ -7,15 +7,78 @@ import { useState } from "react";
 import { ErrorText, Shell, useCan, useFailure } from "@/components/shell";
 import { api, type Post, type PostContent } from "@/lib/api";
 import { day, moment, rupees } from "@/lib/format";
-import { errorText, m } from "@/lib/messages";
+import { errorText, m, postStatus } from "@/lib/messages";
 import { useLoaded } from "@/lib/use-loaded";
 
-import { DecisionPanel, Flags } from "./decision";
+import { DecisionPanel, Flags, NewMediaButton } from "./decision";
 import { EditForm } from "./edit-form";
 
 const t = m.posts;
-const UNFINISHED = ["idea", "scripting", "qc"];
+const UNFINISHED = ["idea", "scripting", "qc", "producing"];
 const isWorking = (p: Post) => UNFINISHED.includes(p.status) && !p.error_code;
+
+const mediaUrl = (id: string) => `/api/v1/media/${id}`;
+
+function Media({ post }: { post: Post }) {
+  const files = post.media;
+  if (files.length === 0) return null;
+  return (
+    <section className="panel spaced">
+      <h2>{t.finished}</h2>
+      {post.media_report?.is_mock && <p className="notice">{t.mockMedia}</p>}
+      <div className="strip">
+        {files.map((f, i) =>
+          f.kind === "video" ? (
+            <video
+              key={f.id}
+              controls
+              playsInline
+              preload="metadata"
+              poster={f.cover_id ? mediaUrl(f.cover_id) : undefined}
+              src={mediaUrl(f.id)}
+            />
+          ) : (
+            // The files are private and already the right size.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={f.id} src={mediaUrl(f.id)} alt={post.content?.slides[i]?.heading ?? ""} />
+          ),
+        )}
+      </div>
+      <MediaChecks post={post} />
+      {post.credits.length > 0 && (
+        <small>
+          {t.credits}{" "}
+          {post.credits.map((c) => (
+            <a key={c.page} href={c.page} target="_blank" rel="noreferrer">
+              {c.author} ({c.site}){" "}
+            </a>
+          ))}
+        </small>
+      )}
+    </section>
+  );
+}
+
+function MediaChecks({ post }: { post: Post }) {
+  const checks = post.media_report?.checks ?? [];
+  if (checks.length === 0) return null;
+  const wrong = checks.filter((c) => !c.ok);
+  return (
+    <details open={wrong.length > 0}>
+      <summary className={wrong.length ? "bad" : "good"}>
+        {wrong.length ? t.mediaBad : t.mediaGood} ({checks.length - wrong.length}/{checks.length})
+      </summary>
+      <ul className="rows">
+        {checks.map((c) => (
+          <li key={c.name}>
+            <span>{t.mediaChecks[c.name.replace(/_\d+_/, "_")] ?? c.name}</span>
+            <span className={c.ok ? "" : "bad"}>{c.value ?? "–"}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
 
 function Previews({ post }: { post: Post }) {
   return (
@@ -25,7 +88,8 @@ function Previews({ post }: { post: Post }) {
         {post.platform_posts.map((p) => (
           <section key={p.platform} className="panel preview">
             <h3>{m.integrations[p.platform] ?? p.platform}</h3>
-            <div className="media">{t.noPicture}</div>
+            {p.account && <small>{p.account}</small>}
+            {post.media.length === 0 && <div className="media">{t.noPicture}</div>}
             {p.title && (
               <p lang={post.language}>
                 <strong>{p.title}</strong>
@@ -204,18 +268,28 @@ function PostView({ id }: { id: string }) {
         <Link href={`/campaigns/${post.campaign_id}`}>{post.campaign}</Link> · {post.brand} ·{" "}
         {day(post.planned_date)}, {post.post_time.slice(0, 5)} · {m.campaigns.formats[post.format]} ·{" "}
         {post.risk_tier === "sensitive" && `${t.sensitive} · `}
-        <strong>{t.statuses[post.status] ?? post.status}</strong>
+        <strong>{postStatus(post)}</strong>
       </p>
       <ErrorText text={error || actionError} />
       {post.error_code && (
         <section className="panel spaced">
           <ErrorText text={errorText(post.error_code)} />
-          {canEdit && <button onClick={() => void retry()}>{t.retry}</button>}
+          <MediaChecks post={post} />
+          {canEdit && (
+            <div className="actions">
+              {post.error_code !== "MEDIA_CHECKS" && (
+                <button onClick={() => void retry()}>{t.retry}</button>
+              )}
+              {post.status === "producing" && (
+                <NewMediaButton post={post} onChanged={reload} />
+              )}
+            </div>
+          )}
         </section>
       )}
       {isWorking(post) && (
         <p className="panel" aria-live="polite">
-          <strong>{t.writing}</strong>
+          <strong>{post.status === "producing" ? t.making : t.writing}</strong>
         </p>
       )}
       {post.is_mock && <p className="notice">{t.mockText}</p>}
@@ -231,6 +305,7 @@ function PostView({ id }: { id: string }) {
         />
       ) : (
         <>
+          <Media post={post} />
           {post.platform_posts.length > 0 && <Previews post={post} />}
           {content && <Script content={content} language={post.language} />}
           <Checks post={post} />
@@ -238,7 +313,7 @@ function PostView({ id }: { id: string }) {
             <Flags post={post} canConfirm={waiting && canApprove} onChanged={reload} />
           )}
           {waiting && canApprove && <DecisionPanel post={post} onChanged={reload} />}
-          {canEdit && content && (waiting || post.status === "approved") && (
+          {canEdit && content && (waiting || ["producing", "approved"].includes(post.status)) && (
             <p>
               <button className="quiet" onClick={() => setEditing(true)}>
                 {t.edit}

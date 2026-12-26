@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator, Callable
 from datetime import timedelta
 from typing import Any
 
+from sqlalchemy import text
 from temporalio import activity, workflow
 from temporalio.common import RetryPolicy, WorkflowIDReusePolicy
 from temporalio.exceptions import ActivityError, ApplicationError
@@ -17,6 +18,7 @@ with workflow.unsafe.imports_passed_through():
     from app.campaigns import steps
     from app.campaigns.steps import CampaignRef
     from app.core.config import get_settings
+    from app.core.db import transaction
     from app.core.temporal import get_temporal
     from app.posts import steps as post_steps
 
@@ -181,6 +183,11 @@ KNOWN_FAILURES = {
     "PERMANENT",
     "TRANSIENT",
     "RATE_LIMIT",
+    "MEDIA_CHECKS",
+    "TEXT_TOO_LONG",
+    "SCENE_WITHOUT_VOICE",
+    "RENDERER_DOWN",
+    "RENDER_FAILED",
 }
 
 
@@ -200,3 +207,11 @@ async def nudge_campaign(ref: CampaignRef) -> None:
     except Exception:
         log.exception("could not reach the workflow engine")
         await steps.record_failure(ref, "WORKFLOW_UNAVAILABLE")
+
+
+async def wake_campaigns() -> None:
+    """After a restart or an update, posts may be waiting for a step that nobody asks for."""
+    async with transaction() as conn:
+        rows = (await conn.execute(text("SELECT * FROM campaigns_with_open_work()"))).all()
+    for row in rows:
+        await nudge_campaign(CampaignRef(str(row.org_id), str(row.campaign_id)))

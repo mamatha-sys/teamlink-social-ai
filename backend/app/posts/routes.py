@@ -16,7 +16,7 @@ from app.core.audit import record_user_action
 from app.core.db import transaction
 from app.identity.deps import CurrentUser, User, client_ip, require
 from app.posts.draft import Content, Draft, content_problems
-from app.posts.steps import UNFINISHED, latest_script, save_script
+from app.posts.steps import UNFINISHED, drop_media, latest_script, save_script
 from app.workflows.campaign import nudge_campaign
 
 router = APIRouter(prefix="/api/v1/posts", tags=["posts"])
@@ -40,6 +40,20 @@ class PostSummary(BaseModel):
     platforms: list[str]
     score: int | None
     open_flags: int
+    waiting_for: str | None  # what the person is asked to approve: 'words' or 'post'
+
+
+class MediaFile(BaseModel):
+    id: UUID
+    kind: str
+    is_mock: bool
+    cover_id: UUID | None = None
+
+
+class Credit(BaseModel):
+    site: str
+    author: str
+    page: str
 
 
 class PlatformPost(BaseModel):
@@ -48,6 +62,7 @@ class PlatformPost(BaseModel):
     text: str
     tags: list[str]
     ai_generated: bool
+    account: str | None
 
 
 class Version(BaseModel):
@@ -84,10 +99,13 @@ class DecisionOut(BaseModel):
 
 class PostDetail(PostSummary):
     angle: str
-    script_id: UUID | None
+    seen: str
     is_mock: bool
     content: Draft | None
     platform_posts: list[PlatformPost]
+    media: list[MediaFile]
+    media_report: dict[str, Any] | None
+    credits: list[Credit]
     report: Report | None
     flags: list[FlagOut]
     versions: list[Version]
@@ -97,9 +115,10 @@ class PostDetail(PostSummary):
 
 
 class Decision(BaseModel):
-    """`script_id` is the version on the person's screen. A newer one is never approved unseen."""
+    """`seen` names the words, files and accounts on the person's screen. Anything newer is never
+    approved unseen."""
 
-    script_id: UUID
+    seen: str
 
 
 class Comments(Decision):
@@ -121,7 +140,12 @@ SELECT i.id, i.campaign_id, c.name AS campaign, b.name AS brand, i.title, i.form
   i.status, i.error_code, i.risk_tier, k.planned_date, k.post_time, k.platforms, q.score, i.org_id,
   i.brand_id, c.status AS campaign_status, c.created_by AS campaign_by, n.angle, s.id AS script_id,
   (SELECT count(*) FROM content_flags f
-     WHERE f.script_id = s.id AND f.confirmed_by IS NULL) AS open_flags
+     WHERE f.script_id = s.id AND f.confirmed_by IS NULL) AS open_flags,
+  (SELECT min(r.covers) FROM approval_requests r
+     WHERE r.content_item_id = i.id AND r.decision = 'pending') AS waiting_for,
+  (SELECT coalesce(md5(string_agg(v.content_hash, ',' ORDER BY v.platform)), '')
+     FROM content_variants v WHERE v.content_item_id = i.id) AS seen,
+  i.media_report
 FROM content_items i
 JOIN campaigns c ON c.id = i.campaign_id
 JOIN brands b ON b.id = i.brand_id
@@ -227,10 +251,31 @@ async def get_post(post_id: UUID, user: User) -> PostDetail:
         script = await latest_script(conn, post_id)
         variants = await conn.execute(
             text(
-                "SELECT platform, title, coalesce(caption, description, '') AS text, tags,"
-                " (platform_options->>'ai_generated')::boolean IS TRUE AS ai_generated"
-                " FROM content_variants WHERE content_item_id = :i AND deleted_at IS NULL"
-                " ORDER BY platform"
+                "SELECT v.platform, v.title, coalesce(v.caption, v.description, '') AS text,"
+                " v.tags, (v.platform_options->>'ai_generated')::boolean IS TRUE AS ai_generated,"
+                " a.display_name AS account"
+                " FROM content_variants v LEFT JOIN social_accounts a ON a.id = v.social_account_id"
+                " WHERE v.content_item_id = :i AND v.deleted_at IS NULL ORDER BY v.platform"
+            ),
+            ids,
+        )
+        # Every platform gets the same files, so they are listed once.
+        media = await conn.execute(
+            text(
+                "SELECT m.id, m.asset_type AS kind, m.is_mock, v.cover_asset_id AS cover_id"
+                " FROM (SELECT * FROM content_variants WHERE content_item_id = :i"
+                "  ORDER BY platform LIMIT 1) v"
+                " CROSS JOIN LATERAL unnest(v.media_asset_ids) WITH ORDINALITY f(id, place)"
+                " JOIN media_assets m ON m.id = f.id ORDER BY f.place"
+            ),
+            ids,
+        )
+        credits = await conn.execute(
+            text(
+                "SELECT DISTINCT origin->>'site' AS site, origin->>'author' AS author,"
+                " origin->>'page' AS page FROM media_assets m JOIN content_items i"
+                " ON i.id = m.content_item_id AND (m.origin->>'run')::int = i.media_run"
+                " WHERE i.id = :i AND m.source = 'stock'"
             ),
             ids,
         )
@@ -278,7 +323,10 @@ async def get_post(post_id: UUID, user: User) -> PostDetail:
         return PostDetail(
             **_fields(PostSummary, row),
             angle=row["angle"],
-            script_id=row["script_id"],
+            seen=row["seen"],
+            media=[MediaFile(**f) for f in media.mappings()],
+            media_report=row["media_report"],
+            credits=[Credit(**c) for c in credits.mappings()],
             is_mock=script.is_mock if script else False,
             content=Draft(**script.body) if script else None,
             platform_posts=[PlatformPost(**v) for v in variants.mappings()],
@@ -301,7 +349,7 @@ async def get_post(post_id: UUID, user: User) -> PostDetail:
 
 
 async def _locked(
-    conn: AsyncConnection, post_id: UUID, *allowed: str, script_id: UUID | None = None
+    conn: AsyncConnection, post_id: UUID, *allowed: str, seen: str | None = None
 ) -> Any:
     """The post, locked, and only if it is still what the person saw."""
     # Same order as the campaign routes: the campaign first, so nothing can deadlock.
@@ -326,7 +374,7 @@ async def _locked(
         raise HTTPException(404, "not_found")
     if campaign.status != "active" or row["status"] not in allowed:
         raise HTTPException(409, "post_moved_on")
-    if script_id is not None and row["script_id"] != script_id:
+    if seen is not None and row["seen"] != seen:
         raise HTTPException(409, "post_moved_on")
     return row
 
@@ -406,23 +454,25 @@ async def confirm_flag(
 
 @router.post("/{post_id}/approve", status_code=204)
 async def approve(post_id: UUID, body: Decision, request: Request, user: Approver) -> None:
-    """Approves the words. The finished post, with its picture or video, is approved again."""
+    """First the words, then the finished post with its picture or video. Only the second
+    approval can lead to publishing."""
     async with transaction(org_id=user.org_id, user_id=user.user_id) as conn:
-        row = await _locked(conn, post_id, "awaiting_approval", script_id=body.script_id)
+        row = await _locked(conn, post_id, "awaiting_approval", seen=body.seen)
         if row["open_flags"]:
             raise HTTPException(422, "flags_not_confirmed")
         own = await _made_it(conn, user, row)
         if own and await _another_approver(conn, user):
             raise HTTPException(403, "needs_second_person")
         await _decide(conn, post_id, user, "approved", None)
-        await _set_status(conn, post_id, "approved")
+        finished = row["waiting_for"] == "post"
+        await _set_status(conn, post_id, "approved" if finished else "producing")
         await _audit(
             conn,
             request,
             user,
-            "post.words_approved",
+            "post.approved" if finished else "post.words_approved",
             post_id,
-            {"script_id": str(body.script_id), "own_sensitive_content": own},
+            {"seen": body.seen, "own_sensitive_content": own},
         )
     await nudge_campaign(_ref(user, row))
 
@@ -430,7 +480,7 @@ async def approve(post_id: UUID, body: Decision, request: Request, user: Approve
 @router.post("/{post_id}/request-changes", status_code=202)
 async def request_changes(post_id: UUID, body: Comments, request: Request, user: Approver) -> None:
     async with transaction(org_id=user.org_id, user_id=user.user_id) as conn:
-        row = await _locked(conn, post_id, "awaiting_approval", script_id=body.script_id)
+        row = await _locked(conn, post_id, "awaiting_approval", seen=body.seen)
         await _decide(conn, post_id, user, "changes_requested", body.comments)
         await conn.execute(
             text(
@@ -448,7 +498,7 @@ async def request_changes(post_id: UUID, body: Comments, request: Request, user:
 @router.post("/{post_id}/reject", status_code=204)
 async def reject(post_id: UUID, body: Decision, request: Request, user: Approver) -> None:
     async with transaction(org_id=user.org_id, user_id=user.user_id) as conn:
-        row = await _locked(conn, post_id, "awaiting_approval", script_id=body.script_id)
+        row = await _locked(conn, post_id, "awaiting_approval", seen=body.seen)
         await _decide(conn, post_id, user, "rejected", None)
         await _set_status(conn, post_id, "rejected")
         await _audit(conn, request, user, "post.rejected", post_id)
@@ -460,7 +510,7 @@ async def edit(post_id: UUID, body: Edit, request: Request, user: Editor) -> Non
     """A person's own words become a new version. They are checked again but not rewritten."""
     async with transaction(org_id=user.org_id, user_id=user.user_id) as conn:
         row = await _locked(
-            conn, post_id, "awaiting_approval", "approved", script_id=body.script_id
+            conn, post_id, "awaiting_approval", "producing", "approved", seen=body.seen
         )
         found = await load_kit(conn, row["brand_id"])
         if found is None:
@@ -479,8 +529,33 @@ async def edit(post_id: UUID, body: Edit, request: Request, user: Editor) -> Non
         item = (
             await conn.execute(text("SELECT * FROM content_items WHERE id = :i"), {"i": post_id})
         ).one()
+        await conn.execute(
+            text("UPDATE content_items SET error_code = NULL WHERE id = :i"), {"i": post_id}
+        )
         await save_script(conn, item, draft, is_mock=last.is_mock, user_id=user.user_id)
         await _audit(conn, request, user, "post.edited", post_id, {"version": last.version + 1})
+    await nudge_campaign(_ref(user, row))
+
+
+@router.post("/{post_id}/new-media", status_code=202)
+async def new_media(post_id: UUID, body: Decision, request: Request, user: Editor) -> None:
+    """The words are fine but the pictures or the voice are not. Buys new ones."""
+    async with transaction(org_id=user.org_id, user_id=user.user_id) as conn:
+        row = await _locked(
+            conn, post_id, "awaiting_approval", "producing", "approved", seen=body.seen
+        )
+        failed = row["status"] == "producing" and row["error_code"]
+        if not failed and not row["media_report"]:
+            raise HTTPException(409, "post_moved_on")
+        await drop_media(conn, post_id)
+        await conn.execute(
+            text(
+                "UPDATE content_items SET status = 'producing', error_code = NULL,"
+                " media_run = media_run + 1 WHERE id = :i"
+            ),
+            {"i": post_id},
+        )
+        await _audit(conn, request, user, "post.new_media", post_id)
     await nudge_campaign(_ref(user, row))
 
 
