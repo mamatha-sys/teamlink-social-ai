@@ -112,11 +112,9 @@ legend { font-weight: 600; padding: 0; }
 }
 .side small { color: #97a5c1; }
 .side-name { padding-bottom: 0.7rem; text-align: center; }
-.app-logo { display: block; width: 100%; padding: 0.55rem 1rem; border-radius: 10px; background: #fff; }
-.app-logo img { display: block; width: 172px; max-width: 100%; height: auto; margin: 0 auto; }
-.door-side .app-logo { width: max-content; }
-.phone-bar .app-logo { width: auto; margin-left: auto; padding: 0.25rem 0.6rem; border-radius: 7px; }
-.phone-bar .app-logo img { width: 112px; }
+.app-logo { display: block; width: 190px; max-width: 100%; height: auto; margin: 0.2rem auto 0.3rem; }
+.door-side .app-logo { width: 280px; margin: 0; }
+.phone-bar .app-logo { width: 124px; margin: 0 0.25rem 0 auto; }
 .mark {
   display: grid;
   place-items: center;
