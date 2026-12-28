@@ -135,6 +135,8 @@ function Shell({ children }: { children: ReactNode }) {
       }
     }
     void load();
+    window.addEventListener("connections-changed", load);
+    return () => window.removeEventListener("connections-changed", load);
   }, [failure]);
 
   const signedIn = me !== null;

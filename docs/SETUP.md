@@ -31,6 +31,12 @@ Password చూడటం మిస్ అయితే: folder లో `.env` file
 
 కొత్త ZIP ని **అదే folder** లోకి extract చేసి, **Replace the files** click చేసి, `start.bat` run చేయండి. మీ `.env`, data అలాగే ఉంటాయి. కొత్త settings ని `start.bat` తానే `.env` చివర చేరుస్తుంది.
 
+## నిజమైన accounts connect చేయడం (సులభమైన పద్ధతి)
+
+App లో **Connections** page open చేయండి. ప్రతి service దగ్గర **Connect** నొక్కితే "ఎలా తెచ్చుకోవాలి" steps, key పెట్టే boxes వస్తాయి. **Check and save** నొక్కండి. Restart అవసరం లేదు, `.env` edit చేయనక్కరలేదు. Keys encrypt అయి database లో ఉంటాయి; మళ్ళీ చూపించవు. Keys ని chat లో పంపకండి.
+
+`.env` లోని `TOKEN_KEY` మారితే ఈ keys మళ్ళీ type చేయాలి. కింద 5 నుంచి 11 వరకు అదే పనిని `.env` తో చేసే పాత పద్ధతి; అది కూడా పనిచేస్తుంది.
+
 ## 5. నిజమైన Claude ని ON చేయడం (ఎప్పుడైనా)
 
 Key లేకుండా strategy, calendar, posts నమూనా text తో వస్తాయి. నిజమైన plan కావాలంటే:

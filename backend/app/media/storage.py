@@ -1,6 +1,7 @@
 """Where pictures and videos are kept. Files are written once and never changed."""
 
 import asyncio
+import mimetypes
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -57,6 +58,7 @@ class S3Storage:
     def __init__(self, client: Any = None) -> None:
         s = get_settings()
         self._bucket = s.s3_bucket
+        self._local = LocalStorage()
         if client is None:
             import boto3
             from botocore.config import Config
@@ -89,9 +91,27 @@ class S3Storage:
             body: bytes = self._client.get_object(Bucket=self._bucket, Key=key)["Body"].read()
             return body
 
-        return await asyncio.to_thread(read)
+        try:
+            return await asyncio.to_thread(read)
+        except Exception:
+            # A file made before the bucket was connected is still on this computer.
+            here = self._local.path(key)
+            if not here.is_file():
+                raise
+            return await asyncio.to_thread(here.read_bytes)
+
+    async def _send_local_file(self, key: str) -> None:
+        here = self._local.path(key)
+        if not here.is_file():
+            return
+        try:
+            await asyncio.to_thread(self._client.head_object, Bucket=self._bucket, Key=key)
+        except Exception:
+            mime = mimetypes.guess_type(key)[0] or "application/octet-stream"
+            await self.put(key, await asyncio.to_thread(here.read_bytes), mime)
 
     async def public_url(self, key: str, seconds: int) -> str | None:
+        await self._send_local_file(key)
         url: str = await asyncio.to_thread(
             self._client.generate_presigned_url,
             "get_object",

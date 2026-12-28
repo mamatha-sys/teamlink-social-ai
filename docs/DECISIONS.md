@@ -299,3 +299,19 @@ new interface for the features that already exist. No feature of a later phase w
 - MOCK is one line on every page, with a link to Connections, and a label wherever a sample is shown.
 - The addresses of the old pages did not change, because an update is extracted over the old folder.
   A page that is moved would stay behind in the old place.
+
+## Keys typed into the app (28 Dec 2026)
+
+Vasu asked for fields in the app to connect the real accounts.
+
+- The Connections page saves service keys in the table `service_connections`, encrypted with
+  `TOKEN_KEY`. They are laid over the environment variables; `.env` still works and nothing secret
+  is in the code or in git. The api, worker and publisher read them again every 3 seconds.
+- The keys belong to the installation, so only the owner of the first organisation may see the last
+  four characters or change them. Every change is in the audit log without the value.
+- Claude, Gemini, FLUX, Pexels and R2 are asked whether they accept the key before it is saved.
+  Sarvam has no free request for that; Google and Meta are checked when an account is connected.
+  None of these checks has been tried with a real key.
+- Social media passwords are still never asked for. Accounts are connected on the platform's page.
+- With R2 on, a file that was made earlier is read from this computer, and sent to the bucket the
+  first time a platform needs its address.

@@ -7,6 +7,7 @@ import sys
 
 from redis.exceptions import RedisError
 
+from app.connections.store import keep_fresh
 from app.core.config import get_settings
 from app.core.redis import ALIVE_KEY, get_redis
 from app.publishing.engine import (
@@ -43,6 +44,7 @@ async def main() -> None:
         for name in (signal.SIGINT, signal.SIGTERM):
             asyncio.get_running_loop().add_signal_handler(name, stop.set)
     alive = asyncio.create_task(_say_alive())
+    saved_keys = asyncio.create_task(keep_fresh(get_publisher_engine()))
     log.info("publisher started")
     while not stop.is_set():
         try:
@@ -56,6 +58,7 @@ async def main() -> None:
         except TimeoutError:
             continue
     alive.cancel()
+    saved_keys.cancel()
     await get_redis().delete(ALIVE_KEY)
     await get_redis().aclose()
     await get_publisher_engine().dispose()

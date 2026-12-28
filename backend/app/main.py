@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -9,6 +10,8 @@ from fastapi.responses import JSONResponse
 from app.accounts.routes import router as accounts_router
 from app.brands.routes import router as brands_router
 from app.campaigns.routes import router as campaigns_router
+from app.connections.routes import router as connections_router
+from app.connections.store import keep_fresh
 from app.core.config import get_settings
 from app.core.db import get_engine
 from app.core.redis import get_redis
@@ -26,7 +29,9 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     # Web addresses can carry secrets, so requests are not logged.
     logging.getLogger("httpx2").setLevel(logging.WARNING)
     check_configuration()
+    saved_keys = asyncio.create_task(keep_fresh())
     yield
+    saved_keys.cancel()
     await get_engine().dispose()
     await get_redis().aclose()
 
@@ -57,3 +62,4 @@ app.include_router(media_router)
 app.include_router(accounts_router)
 app.include_router(publishing_router)
 app.include_router(insights_router)
+app.include_router(connections_router)

@@ -95,6 +95,7 @@ legend { font-weight: 600; padding: 0; }
 .colours { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; margin: 0.4rem 0 1rem; }
 .colours span { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 9px; }
 .colours input { width: 48px; height: 40px; margin: 0; padding: 4px; border: 0; background: none; cursor: pointer; }
+code.copy { display: inline-block; padding: 0.3rem 0.5rem; border-radius: 6px; background: var(--sunken); overflow-wrap: anywhere; user-select: all; }
 .quote { border-left: 3px solid var(--line); padding-left: 0.9rem; }
 
 /* ---------------------------------------------------------------- frame */

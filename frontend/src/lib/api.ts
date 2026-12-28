@@ -79,6 +79,19 @@ export type SystemStatus = {
 
 export type Integration = { key: string; adapter: string; is_mock: boolean };
 
+export type Connection = {
+  service: string;
+  source: "app" | "env" | "off";
+  fields: { name: string; secret: boolean; filled: boolean; shown: string }[];
+};
+
+export type Connections = {
+  can_edit: boolean;
+  redirect_google: string;
+  redirect_meta: string;
+  services: Connection[];
+};
+
 export type BrandKit = {
   name: string;
   industry: string;
