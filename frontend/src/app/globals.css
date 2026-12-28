@@ -111,8 +111,12 @@ legend { font-weight: 600; padding: 0; }
   color: var(--side-text);
 }
 .side small { color: #97a5c1; }
-.side-name { display: flex; gap: 0.7rem; align-items: center; padding: 0 0.4rem 0.8rem; line-height: 1.3; }
-.side-name strong { color: #fff; }
+.side-name { padding-bottom: 0.7rem; text-align: center; }
+.app-logo { display: block; width: 100%; padding: 0.55rem 1rem; border-radius: 10px; background: #fff; }
+.app-logo img { display: block; width: 172px; max-width: 100%; height: auto; margin: 0 auto; }
+.door-side .app-logo { width: max-content; }
+.phone-bar .app-logo { width: auto; margin-left: auto; padding: 0.25rem 0.6rem; border-radius: 7px; }
+.phone-bar .app-logo img { width: 112px; }
 .mark {
   display: grid;
   place-items: center;

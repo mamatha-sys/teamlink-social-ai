@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 
+import { Logo } from "@/components/logo";
 import { api, ApiError } from "@/lib/api";
 import { errorText, m } from "@/lib/messages";
 
@@ -31,7 +32,7 @@ export default function LoginPage() {
   return (
     <div className="door">
       <div className="door-side">
-        <span className="mark">T</span>
+        <Logo />
         <h1>{m.appName}</h1>
         <p>{m.door}</p>
       </div>

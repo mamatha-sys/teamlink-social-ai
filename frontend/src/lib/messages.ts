@@ -1,6 +1,7 @@
 // All interface text lives here, so a Telugu interface can be added later (Section 6.5).
 export const m = {
   appName: "Teamlink Social AI",
+  company: "TeamLink Consultants",
   login: {
     title: "Sign in",
     email: "Email",

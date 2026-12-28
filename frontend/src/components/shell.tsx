@@ -12,6 +12,7 @@ import {
 } from "react";
 
 import { Icon, type IconName } from "@/components/icons";
+import { Logo } from "@/components/logo";
 import { api, ApiError, type Integration, type Me } from "@/lib/api";
 import { errorText, m } from "@/lib/messages";
 
@@ -178,7 +179,7 @@ function Shell({ children }: { children: ReactNode }) {
               <Icon name={open ? "close" : "menu"} />
               {m.nav.menu}
             </button>
-            <strong>{me.organization}</strong>
+            <Logo />
           </header>
           <aside
             id="menu"
@@ -188,11 +189,8 @@ function Shell({ children }: { children: ReactNode }) {
             }}
           >
             <div className="side-name">
-              <span className="mark">{me.organization.slice(0, 1)}</span>
-              <span>
-                <strong>{me.organization}</strong>
-                <small>{m.nav.product}</small>
-              </span>
+              <Logo />
+              <small>{m.nav.product}</small>
             </div>
             {me.permissions.includes("campaign.create") && (
               <Link className="button side-new" href="/campaigns/new">
