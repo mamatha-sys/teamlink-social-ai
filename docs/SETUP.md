@@ -33,7 +33,7 @@ Password చూడటం మిస్ అయితే: folder లో `.env` file
 
 ## నిజమైన accounts connect చేయడం (సులభమైన పద్ధతి)
 
-App లో **Connections** page open చేయండి. ప్రతి service దగ్గర **Connect** నొక్కితే "ఎలా తెచ్చుకోవాలి" steps, key పెట్టే boxes వస్తాయి. **Check and save** నొక్కండి. Restart అవసరం లేదు, `.env` edit చేయనక్కరలేదు. Keys encrypt అయి database లో ఉంటాయి; మళ్ళీ చూపించవు. Keys ని chat లో పంపకండి.
+App లో **Connections** page open చేయండి. ప్రతి service దగ్గర **Connect** నొక్కితే "How to get it" steps, key పెట్టే boxes వస్తాయి. **Check and save** నొక్కండి. Restart అవసరం లేదు, `.env` edit చేయనక్కరలేదు. Keys encrypt అయి database లో ఉంటాయి; మళ్ళీ చూపించవు. Keys ని chat లో పంపకండి.
 
 `.env` లోని `TOKEN_KEY` మారితే ఈ keys మళ్ళీ type చేయాలి. కింద 5 నుంచి 11 వరకు అదే పనిని `.env` తో చేసే పాత పద్ధతి; అది కూడా పనిచేస్తుంది.
 

@@ -109,8 +109,8 @@ function Card({
       )}
       {open && (
         <form method="post" onSubmit={save}>
-          <h4 lang="te">{t.how}</h4>
-          <ol lang="te">
+          <h4>{t.how}</h4>
+          <ol>
             {about.steps.map((step) => (
               <li key={step}>{step}</li>
             ))}
@@ -174,7 +174,7 @@ export function Services({
 }) {
   return (
     <>
-      <p className="notice" lang="te">
+      <p className="notice">
         {t.order}
       </p>
       <p className="who">

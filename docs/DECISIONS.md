@@ -315,3 +315,8 @@ Vasu asked for fields in the app to connect the real accounts.
 - Social media passwords are still never asked for. Accounts are connected on the platform's page.
 - With R2 on, a file that was made earlier is read from this computer, and sent to the bucket the
   first time a platform needs its address.
+
+## App screens in English only (30 Dec 2026)
+
+Vasu chose it for the screens. The languages of posts, pictures and videos are unchanged, so Telugu
+content still shows in Telugu.
